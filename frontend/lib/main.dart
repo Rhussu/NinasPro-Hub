@@ -35,13 +35,12 @@ Future<void> main() async {
     return;
   }
 
+  // Los enlaces de confirmación, recuperación e invitación vuelven a esta misma app
+  final redirectTo = kIsWeb ? '${Uri.base.origin}${Uri.base.path}' : null;
+
   runApp(NinasProApp(
-    authService: SupabaseAuthService(
-      Supabase.instance.client,
-      // Los enlaces de confirmación y recuperación vuelven a esta misma app
-      redirectTo: kIsWeb ? '${Uri.base.origin}${Uri.base.path}' : null,
-    ),
-    accesosRepository: SupabaseAccesosRepository(Supabase.instance.client),
+    authService: SupabaseAuthService(Supabase.instance.client, redirectTo: redirectTo),
+    accesosRepository: SupabaseAccesosRepository(Supabase.instance.client, redirectTo: redirectTo),
     catalogoRepository: SupabaseCatalogoRepository(Supabase.instance.client),
     alumnasRepository: SupabaseAlumnasRepository(Supabase.instance.client),
     claseRepository: SupabaseClaseRepository.enNavegador(Supabase.instance.client),

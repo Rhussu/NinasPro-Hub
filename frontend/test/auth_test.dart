@@ -557,6 +557,45 @@ void main() {
       s.dispose();
     });
 
+    test('el enlace de la invitación pide crear la contraseña antes de entrar (RF-2)', () async {
+      Map<String, dynamic>? verificado;
+      final s = crear(
+        perfil: perfilTutora,
+        url: enlace('invite'),
+        auth: (r) {
+          if (r.url.path.endsWith('/verify')) verificado = jsonDecode(r.body) as Map<String, dynamic>;
+          // Al crear la contraseña la cuenta queda activa
+          if (r.url.path.endsWith('/user')) cuenta['contrasena_pendiente'] = false;
+          return null;
+        },
+      );
+      cuenta['contrasena_pendiente'] = true;
+      await s.iniciar();
+
+      expect(verificado, containsPair('type', 'invite'));
+      expect(verificado, containsPair('token_hash', 'pkce_abc123'));
+      expect(s.estado.value.etapa, EtapaAuth.recuperandoContrasena);
+      expect(s.estado.value.invitacion, isTrue);
+
+      final c = await s.actualizarContrasena(contrasena: 'NinasPro2027');
+      expect(c.mensaje, 'Tu contraseña quedó creada.');
+      expect(s.estado.value.etapa, EtapaAuth.conSesion);
+      s.dispose();
+    });
+
+    test('una invitación vencida explica cómo seguir', () async {
+      final s = crear(
+        url: enlace('invite'),
+        auth: (r) => r.url.path.endsWith('/verify')
+            ? http.Response(jsonEncode({'code': 403, 'error_code': 'otp_expired', 'msg': 'expired'}), 403, headers: json)
+            : null,
+      );
+      await s.iniciar();
+      expect(s.estado.value.etapa, EtapaAuth.sinSesion);
+      expect(s.estado.value.aviso, contains('reenvíe'));
+      s.dispose();
+    });
+
     group('recuperación con código', () {
       Map<String, dynamic>? verificado;
 

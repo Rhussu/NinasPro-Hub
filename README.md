@@ -106,10 +106,10 @@ flutter run -d chrome
 | `daniela.valenzuela@ninaspro.cl` | Tutora, Sede Beauchef |
 | `valentina.soto@correo.cl` | Alumna, PCB Beauchef |
 
-Los correos que envía Auth (activación y códigos de recuperación) llegan a **Mailpit**: `http://127.0.0.1:54324`.
+Los correos que envía Auth (invitaciones, activación y códigos de recuperación) llegan a **Mailpit**: `http://127.0.0.1:54324`. Para probar la invitación en local hay que levantar también las funciones con `npx supabase functions serve`.
 
 ### Flujos
-- **Registro cerrado (US-04, US-05):** solo crea su cuenta quien tenga su correo autorizado en la vista **Accesos**. Solo la Directiva la tiene (*Ajustes → Accesos*) y autoriza cualquier rol y sede, incluidas las alumnas y la líder de sede. La persona autorizada entra a *Primera vez: crear mi cuenta* con ese correo y activa la cuenta con el enlace que le llega. La autorización vence a los 30 días.
+- **Registro cerrado (US-04, US-05):** solo crea su cuenta quien tenga su correo autorizado en la vista **Accesos**. Solo la Directiva la tiene (*Ajustes → Accesos*) y autoriza cualquier rol y sede, incluidas las alumnas y la líder de sede. Al autorizar, la Edge Function `invitar-cuenta` envía una **invitación por correo** con un enlace de un solo uso (RF-2): la persona lo abre, crea su contraseña y entra. Mientras no la crea, figura en Accesos como *Invitación enviada, sin activar* y se le puede reenviar. Si el correo no sale, la autorización queda vigente 30 días y la persona puede entrar a *Primera vez: crear mi cuenta* con ese correo.
 - **Intentos sin permiso:** si alguien que no es de la Directiva intenta autorizar un correo, la base responde `403` y registra el intento en `auditoria_seguridad`. Lo mismo pasa con los registros de correos no autorizados y con los bloqueos de cuenta. Solo la Directiva puede leer esa tabla y nadie puede modificarla.
 - **Recuperar la contraseña:** *¿Olvidaste tu contraseña?* envía un **código de 6 dígitos** que se ingresa en la misma pantalla. Funciona aunque el correo se abra en otro dispositivo. Hasta guardar la contraseña nueva, la sesión no da acceso a datos.
 - **Bloqueo tras 3 intentos fallidos (US-06):** el tercer intento bloquea la cuenta y la app envía en ese momento un código de recuperación. Al definir la contraseña nueva, la cuenta queda desbloqueada.
@@ -124,6 +124,7 @@ Los correos que envía Auth (activación y códigos de recuperación) llegan a *
 2. **Authentication → Email Templates:**
    - *Confirm signup* con el contenido de `supabase/templates/confirmacion.html`.
    - *Reset password* con el contenido de `supabase/templates/recuperacion.html`, que usa `{{ .Token }}`.
+   - *Invite user* con el contenido de `supabase/templates/invitacion.html` (enlace con `token_hash` y `type=invite`). Sin esta plantilla el enlace de Supabase no lo puede canjear la app.
    - Los asuntos están en `config.toml`.
 3. **Authentication → Multi-Factor:** TOTP habilitado (inscripción y verificación).
 4. **Authentication → URL Configuration:**
@@ -133,7 +134,8 @@ Los correos que envía Auth (activación y códigos de recuperación) llegan a *
    - Confirmación de correo activa.
    - OTP de 6 dígitos con vencimiento de 3600 s.
    - Contraseña mínima de 10 caracteres con minúsculas, mayúsculas y dígitos.
-6. **SMTP propio** (*Authentication → SMTP Settings*). El SMTP de Supabase solo envía unos pocos correos por hora y únicamente al equipo del proyecto.
+6. **SMTP propio** (*Authentication → SMTP Settings*). El SMTP de Supabase solo envía unos pocos correos por hora y únicamente al equipo del proyecto. **La invitación por correo (RF-2) lo necesita**: sin él, las invitaciones a personas fuera del equipo no llegan y deben usar *Primera vez*.
+7. **Edge Functions:** `cd-database.yml` despliega `invitar-cuenta` con `supabase functions deploy`. Usa las claves que Supabase entrega a todas las funciones (`SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`); no hay secretos que agregar.
 
 ---
 

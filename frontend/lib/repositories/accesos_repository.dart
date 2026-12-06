@@ -11,6 +11,9 @@ enum EstadoAutorizacion {
   /// Ya se creó la cuenta con este correo
   usada,
 
+  /// Se envió la invitación y la cuenta aún no define su contraseña (RF-2)
+  invitada,
+
   /// Venció sin usarse; hay que autorizarlo de nuevo
   vencida,
 }
@@ -28,6 +31,12 @@ class AutorizacionCorreo {
   final DateTime expiraEn;
   final DateTime? usadoEn;
 
+  /// Invitación enviada y cuenta sin activar (RF-2)
+  final bool sinActivar;
+
+  /// Ya abrió el enlace de la invitación: no se puede reenviar
+  final bool enlaceAbierto;
+
   const AutorizacionCorreo({
     required this.id,
     required this.correo,
@@ -38,14 +47,17 @@ class AutorizacionCorreo {
     this.esLiderSede = false,
     required this.expiraEn,
     this.usadoEn,
+    this.sinActivar = false,
+    this.enlaceAbierto = false,
   });
 
   EstadoAutorizacion estado([DateTime? ahora]) {
-    if (usadoEn != null) return EstadoAutorizacion.usada;
+    if (usadoEn != null) return sinActivar ? EstadoAutorizacion.invitada : EstadoAutorizacion.usada;
     return expiraEn.isAfter(ahora ?? DateTime.now()) ? EstadoAutorizacion.pendiente : EstadoAutorizacion.vencida;
   }
 
-  factory AutorizacionCorreo.desdeFila(Map<String, dynamic> f) {
+  /// [sinActivar]: fila de invitaciones_sin_activar de esta autorización, si la hay
+  factory AutorizacionCorreo.desdeFila(Map<String, dynamic> f, {Map<String, dynamic>? sinActivar}) {
     final alumna = f['alumnas'] as Map<String, dynamic>?;
     final nombre = alumna != null
         ? '${alumna['nombres']} ${alumna['apellidos']}'
@@ -60,6 +72,8 @@ class AutorizacionCorreo {
       esLiderSede: f['es_lider_sede'] == true,
       expiraEn: DateTime.parse(f['expira_en'] as String).toLocal(),
       usadoEn: f['usado_en'] == null ? null : DateTime.parse(f['usado_en'] as String).toLocal(),
+      sinActivar: sinActivar != null,
+      enlaceAbierto: sinActivar?['enlace_abierto'] == true,
     );
   }
 }
@@ -137,7 +151,8 @@ class ResultadoAcceso {
 ///
 /// La base decide los privilegios: la Directiva autoriza cualquier rol y la
 /// Gestión solo alumnas de su sede; un intento sin permiso responde 403 y queda
-/// en la auditoría de seguridad.
+/// en la auditoría de seguridad. Al autorizar se envía una invitación por
+/// correo con un enlace de un solo uso para crear la contraseña (RF-2).
 abstract class AccesosRepository {
   /// Autorizaciones visibles para la usuaria, de la más reciente a la más antigua
   Future<List<AutorizacionCorreo>> autorizaciones();
@@ -150,6 +165,9 @@ abstract class AccesosRepository {
 
   /// Revoca una autorización que aún no se usa
   Future<ResultadoAcceso> revocar(String id);
+
+  /// Vuelve a enviar la invitación de una cuenta que aún no se activa
+  Future<ResultadoAcceso> reenviarInvitacion(String id);
 }
 
 const _mensajeErrorAccesos = 'No pudimos completar la operación. Revisa tu conexión e inténtalo nuevamente.';
@@ -157,7 +175,13 @@ const _mensajeErrorAccesos = 'No pudimos completar la operación. Revisa tu cone
 class SupabaseAccesosRepository implements AccesosRepository {
   final SupabaseClient _client;
 
-  SupabaseAccesosRepository(this._client);
+  /// URL de la app a la que vuelve el enlace de la invitación
+  final String? redirectTo;
+
+  SupabaseAccesosRepository(this._client, {this.redirectTo});
+
+  /// Edge Function que autoriza con autorizar_correo y envía la invitación
+  static const _funcionInvitar = 'invitar-cuenta';
 
   static const _columnas =
       'id, correo, rol, sede_id, es_lider_sede, nombres, apellidos, expira_en, usado_en, sedes(nombre), alumnas(nombres, apellidos)';
@@ -165,7 +189,14 @@ class SupabaseAccesosRepository implements AccesosRepository {
   @override
   Future<List<AutorizacionCorreo>> autorizaciones() async {
     final filas = await _client.from('correos_autorizados').select(_columnas).order('created_at', ascending: false);
-    return [for (final f in filas) AutorizacionCorreo.desdeFila(f)];
+    final sinActivar = await _sinActivar();
+    return [for (final f in filas) AutorizacionCorreo.desdeFila(f, sinActivar: sinActivar[f['id']])];
+  }
+
+  /// Invitaciones enviadas cuya cuenta aún no se activa, por id de autorización
+  Future<Map<String, Map<String, dynamic>>> _sinActivar() async {
+    final filas = await _client.rpc('invitaciones_sin_activar') as List<dynamic>;
+    return {for (final f in filas.cast<Map<String, dynamic>>()) f['autorizacion_id'] as String: f};
   }
 
   @override
@@ -195,23 +226,56 @@ class SupabaseAccesosRepository implements AccesosRepository {
   @override
   Future<ResultadoAcceso> autorizar(SolicitudAutorizacion s) async {
     try {
-      final fila = await _client.rpc('autorizar_correo', params: {
-        'p_correo': s.correo,
-        'p_rol': s.rol.valorDb,
-        'p_sede_id': s.sedeId,
-        'p_alumna_id': s.alumnaId,
-        'p_rut': s.rut,
-        'p_nombres': s.nombres,
-        'p_apellidos': s.apellidos,
-        'p_es_lider_sede': s.esLiderSede,
-      }) as Map<String, dynamic>;
-      // La fila de la RPC no trae los nombres de la sede ni de la alumna: se vuelve a leer
-      final completa = await _client.from('correos_autorizados').select(_columnas).eq('id', fila['id'] as String).single();
-      return ResultadoAcceso.ok(AutorizacionCorreo.desdeFila(completa));
-    } on PostgrestException catch (e) {
-      // Los mensajes de autorizar_correo ya vienen en español (validaciones y 403)
-      return ResultadoAcceso.error(e.code == 'P0001' || e.code == '42501' ? e.message : _mensajeErrorAccesos);
+      final r = await _client.functions.invoke(_funcionInvitar, body: {
+        'accion': 'invitar',
+        'redirect_to': redirectTo,
+        'autorizacion': {
+          'p_correo': s.correo,
+          'p_rol': s.rol.valorDb,
+          'p_sede_id': s.sedeId,
+          'p_alumna_id': s.alumnaId,
+          'p_rut': s.rut,
+          'p_nombres': s.nombres,
+          'p_apellidos': s.apellidos,
+          'p_es_lider_sede': s.esLiderSede,
+        },
+      });
+      final datos = r.data as Map<String, dynamic>;
+      final id = datos['autorizacion_id'] as String;
+      // La respuesta no trae los nombres de la sede ni de la alumna: se lee la fila
+      final completa = await _client.from('correos_autorizados').select(_columnas).eq('id', id).single();
+      // Si el correo no salió, la autorización queda vigente para "Primera vez"
+      final invitada = datos['invitacion_enviada'] == true;
+      return ResultadoAcceso.ok(
+        AutorizacionCorreo.desdeFila(completa, sinActivar: invitada ? const {'enlace_abierto': false} : null),
+      );
+    } on FunctionException catch (e) {
+      return ResultadoAcceso.error(_mensajeFuncion(e));
+    } on PostgrestException {
+      return const ResultadoAcceso.error(_mensajeErrorAccesos);
     }
+  }
+
+  @override
+  Future<ResultadoAcceso> reenviarInvitacion(String id) async {
+    try {
+      await _client.functions.invoke(
+        _funcionInvitar,
+        body: {'accion': 'reenviar', 'redirect_to': redirectTo, 'autorizacion_id': id},
+      );
+      return const ResultadoAcceso.ok();
+    } on FunctionException catch (e) {
+      return ResultadoAcceso.error(_mensajeFuncion(e));
+    }
+  }
+
+  /// Los mensajes de autorizar_correo y de la función ya vienen en español (validaciones y 403)
+  static String _mensajeFuncion(FunctionException e) {
+    final d = e.details;
+    if (d is Map && (d['code'] == 'P0001' || d['code'] == '42501') && d['message'] is String) {
+      return d['message'] as String;
+    }
+    return _mensajeErrorAccesos;
   }
 
   @override
