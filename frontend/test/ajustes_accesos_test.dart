@@ -365,10 +365,9 @@ void main() {
       await tester.pageBack();
       await tester.pumpAndSettle();
 
-      // El voluntariado de su sede, en solo lectura
+      // El voluntariado de su sede: puede asignar cursos (RF-1), sin crear/importar/exportar fichas
       await tocar(tester, 'Voluntariado de la sede');
       expect(barra('Voluntariado'), findsOneWidget);
-      expect(find.textContaining('solo lectura'), findsOneWidget);
       for (final accion in ['Carga masiva', 'Nueva voluntaria', 'Exportar']) {
         expect(find.text(accion), findsNothing, reason: 'Gestión no ve $accion en el voluntariado');
       }

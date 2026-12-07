@@ -1,5 +1,5 @@
 BEGIN;
-SELECT plan(84);
+SELECT plan(85);
 
 -- =============================================================================
 -- Datos de prueba: dos sedes con un curso cada una. En la sede A, Gestión y dos
@@ -377,7 +377,8 @@ SELECT throws_ok(
 );
 
 -- =============================================================================
--- 7. Asignación a cursos: solo la Directiva (US-31 E1 y E3)
+-- 7. Asignación a cursos: la Directiva en cualquier sede y Gestión en la suya
+--    (US-31 E1 y E3, RF-1; migración 20261201000002)
 -- =============================================================================
 SELECT pg_temp.actuar_como('f1000000-0000-0000-0000-000000000002');
 SELECT throws_ok(
@@ -387,9 +388,13 @@ SELECT throws_ok(
   'Gestión no asigna tutoras a los cursos directamente'
 );
 SELECT throws_ok(
-  format($$ SELECT public.asignar_voluntaria_curso(%L, 'f2100000-0000-0000-0000-00000000000a') $$, (pg_temp.ficha('21.190.008-3')).id),
+  format($$ SELECT public.asignar_voluntaria_curso(%L, 'f2100000-0000-0000-0000-00000000000b') $$, (pg_temp.ficha('21.190.008-3')).id),
   '42501', 'Solo la Directiva asigna tutoras a los cursos.',
-  'Gestión no asigna tutoras a los cursos con la RPC'
+  'Gestión no asigna tutoras a los cursos de otra sede'
+);
+SELECT lives_ok(
+  format($$ SELECT public.asignar_voluntaria_curso(%L, 'f2100000-0000-0000-0000-00000000000a') $$, (pg_temp.ficha('21.190.008-3')).id),
+  'Gestión asigna una tutora a un curso de su sede con la RPC'
 );
 SELECT pg_temp.como_directiva();
 SELECT throws_ok(
@@ -536,8 +541,8 @@ SELECT is(
 );
 SELECT is(
   (SELECT count(*) FROM public.roles_clase('f2200000-0000-0000-0000-000000000002')),
-  3::bigint,
-  'La clase muestra a todo el equipo del curso, con o sin roles'
+  4::bigint,
+  'La clase muestra a todo el equipo del curso, con o sin roles (incluida la tutora que asignó Gestión)'
 );
 
 -- Reasignar: se conserva el cumplimiento de los roles que siguen

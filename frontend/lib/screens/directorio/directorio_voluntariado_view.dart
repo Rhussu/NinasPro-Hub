@@ -22,6 +22,9 @@ class DirectorioVoluntariadoView extends StatefulWidget {
   /// Sin alta, carga masiva, exportación ni ficha editable (Gestión)
   final bool soloLectura;
 
+  /// Permite abrir la ficha exclusivamente para asignar o quitar cursos (Gestión)
+  final bool puedeAsignarCursos;
+
   /// Se abre apenas carga, cuando se llega desde Ajustes (ej. la carga masiva)
   final AccionVoluntariado? accionInicial;
 
@@ -30,8 +33,9 @@ class DirectorioVoluntariadoView extends StatefulWidget {
     required this.repository,
     required this.catalogo,
     this.soloLectura = false,
+    this.puedeAsignarCursos = false,
     this.accionInicial,
-  });
+    });
 
   @override
   State<DirectorioVoluntariadoView> createState() => _DirectorioVoluntariadoViewState();
@@ -173,9 +177,15 @@ class _DirectorioVoluntariadoViewState extends State<DirectorioVoluntariadoView>
   }
 
   Future<void> _abrirFicha(FichaVoluntaria ficha) async {
-    await mostrarFichaVoluntaria(context, repository: widget.repository, ficha: ficha, instancias: _instancias);
-    if (mounted) _cargarDatos();
-  }
+  await mostrarFichaVoluntaria(
+    context,
+    repository: widget.repository,
+    ficha: ficha,
+    instancias: _instancias,
+    soloAsignacionCursos: widget.soloLectura && widget.puedeAsignarCursos,
+  );
+  if (mounted) _cargarDatos();
+}
 
   @override
   Widget build(BuildContext context) {
@@ -191,9 +201,11 @@ class _DirectorioVoluntariadoViewState extends State<DirectorioVoluntariadoView>
         DirectorioEncabezado(
           titulo: 'Voluntariado',
           subtitulo: widget.soloLectura
-              ? '${activas.length} voluntarias activas · $sinAdhesion sin declaración de adhesión · solo lectura'
-              : '${activas.length} voluntarias activas · $sinAdhesion sin declaración de adhesión · '
-                  '$sinCuenta aún sin cuenta',
+             ? (widget.puedeAsignarCursos
+               ? '${activas.length} voluntarias activas · asignación a cursos de tu sede'
+               : '${activas.length} voluntarias activas · $sinAdhesion sin declaración de adhesión · solo lectura')
+            : '${activas.length} voluntarias activas · $sinAdhesion sin declaración de adhesión · '
+            '$sinCuenta aún sin cuenta',
           acciones: [
             if (!widget.soloLectura) ...[
               PopupMenuButton<FormatoExportacion>(
@@ -279,7 +291,7 @@ class _DirectorioVoluntariadoViewState extends State<DirectorioVoluntariadoView>
                   filas: [
                     for (final f in filtradas)
                       DataRow(
-                        onSelectChanged: widget.soloLectura ? null : (_) => _abrirFicha(f),
+                        onSelectChanged: (widget.soloLectura && !widget.puedeAsignarCursos) ? null : (_) => _abrirFicha(f),
                         cells: [
                           DataCell(Column(
                             crossAxisAlignment: CrossAxisAlignment.start,

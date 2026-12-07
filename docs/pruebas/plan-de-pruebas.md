@@ -3,7 +3,7 @@
 **Fuente de requisitos:** SRS «Grupo1_AvanceEscrito» (IEEE 830). Las secciones que usa este plan son:
 - §4: RNF con su objetivo y su método de verificación.
 - §10: DoD, criterios del MVP y validación con usuarios.
-- §11: matriz de trazabilidad y catálogo TC-01 a TC-42.
+- §11: matriz de trazabilidad y catálogo TC-01 a TC-42. TC-43 (RF-13) se agregó al implementarse la planificación.
 
 **Resultados:** [`informe-resultados.md`](informe-resultados.md), y en HTML en `rhussu.github.io/NinasPro-Hub/beta/pruebas/`.
 
@@ -19,7 +19,7 @@ Entra en el alcance:
 - La base Supabase: esquema, RLS y RPC (`supabase/`).
 - Los workflows de CI/CD.
 
-Queda fuera: RF-13, RF-17, RF-19 y RF-22 (Won't), RF-18 (foro, Could, no implementado) y las encuestas (RF-21).
+Queda fuera: RF-17, RF-19 y RF-22 (Won't) y RF-18 (foro, Could, no implementado). RF-13 (planificación de clases, Won't en el SRS) y RF-21 (encuesta mensual) se implementaron después y entran con TC-43 y TC-22.
 
 ## 2. Ambientes
 
@@ -37,7 +37,7 @@ El flujo de ramas es: `feature → premain` (PR con CI, despliegue a la beta y m
 |---|---|---|---|---|
 | Unitarias | `flutter test` | `frontend/test/` (rut, planilla, nombres, cola sin conexión) | Cada PR (`ci-flutter.yml`) | `cd frontend && flutter test` |
 | Integración (cliente) | `flutter test` + cliente HTTP simulado | `frontend/test/*repository*_test.dart` | Cada PR | ídem |
-| Integración (base de datos) | pgTAP | `supabase/tests/database/` (18 archivos, 547 pruebas) | Cada PR (`ci-database.yml`) | `supabase test db` |
+| Integración (base de datos) | pgTAP | `supabase/tests/database/` (22 archivos, 647 pruebas) | Cada PR (`ci-database.yml`) | `supabase test db` |
 | Widgets / UI | `flutter test` | `frontend/test/*screens*_test.dart`, `hub_screens_test.dart`… | Cada PR | `flutter test` |
 | Extremo a extremo | `flutter drive` + Chrome headless | `frontend/integration_test/app_e2e_test.dart` | Cada PR (`ci-e2e.yml`) | `bash pruebas-rnf/e2e/correr.sh <salida>` |
 | Dominio: responsivo y accesibilidad | `flutter test` | `frontend/test/responsivo_test.dart` | Cada PR | `flutter test test/responsivo_test.dart` |
@@ -100,6 +100,8 @@ Un defecto también puede quedar **Aceptado** (con su justificación) o **Diferi
 La matriz TC → tipo → RF → RNF → evidencia → estado está en [`casos.json`](casos.json) y se publica en el informe.
 
 **Observación sobre el SRS:** la matriz del §11 cita **TC-35** (RF-14), pero el catálogo de casos no lo define. Se cubre con TC-17 hasta que el SRS lo aclare.
+
+**Revisión de criterios contra pruebas:** [`criterios-vs-pruebas.md`](criterios-vs-pruebas.md) lleva cada criterio Gherkin del SRS (§3.1 y §3.2) a la prueba que lo verifica, con los desvíos que hay que validar con la contraparte. El feedback de las usuarias se consolida en [`feedback-usuarias.md`](feedback-usuarias.md) y, si revela una falla, pasa a `defectos.md`.
 
 ### Casos manuales
 

@@ -34,9 +34,15 @@ Future<void> mostrarFichaVoluntaria(
   required VoluntariadoRepository repository,
   required FichaVoluntaria ficha,
   required List<Curso> instancias,
+  bool soloAsignacionCursos = false,
 }) => showDialog<void>(
   context: context,
-  builder: (_) => _FichaVoluntariaDialog(repository: repository, inicial: ficha, instancias: instancias),
+  builder: (_) => _FichaVoluntariaDialog(
+    repository: repository,
+    inicial: ficha,
+    instancias: instancias,
+    soloAsignacionCursos: soloAsignacionCursos,
+  ),
 );
 
 class _AltaVoluntariaDialog extends StatefulWidget {
@@ -184,8 +190,14 @@ class _FichaVoluntariaDialog extends StatefulWidget {
   final VoluntariadoRepository repository;
   final FichaVoluntaria inicial;
   final List<Curso> instancias;
+  final bool soloAsignacionCursos;
 
-  const _FichaVoluntariaDialog({required this.repository, required this.inicial, required this.instancias});
+  const _FichaVoluntariaDialog({
+    required this.repository,
+    required this.inicial,
+    required this.instancias,
+    this.soloAsignacionCursos = false,
+  });
 
   @override
   State<_FichaVoluntariaDialog> createState() => _FichaVoluntariaDialogState();
@@ -299,6 +311,7 @@ class _FichaVoluntariaDialogState extends State<_FichaVoluntariaDialog> {
     final v = _ficha;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final activa = !v.retirada && !_procesando;
+    final puedeEditarFicha = activa && !widget.soloAsignacionCursos;
 
     return AlertDialog(
       titlePadding: const EdgeInsets.fromLTRB(24, 20, 12, 0),
@@ -338,7 +351,7 @@ class _FichaVoluntariaDialogState extends State<_FichaVoluntariaDialog> {
                   v.adhesionFirmada ? 'Firmada el ${formatearFecha(v.fechaFirmaAdhesion)}' : 'Sin firma registrada',
                 ),
                 value: v.adhesionFirmada,
-                onChanged: activa ? _cambiarAdhesion : null,
+                onChanged: puedeEditarFicha ? _cambiarAdhesion : null,
               ),
               const SizedBox(height: 4),
               const Text('Rol', style: TextStyle(fontWeight: FontWeight.w800)),
@@ -346,7 +359,7 @@ class _FichaVoluntariaDialogState extends State<_FichaVoluntariaDialog> {
               SegmentedButton<RolVoluntaria>(
                 segments: [for (final r in RolVoluntaria.values) ButtonSegment(value: r, label: Text(r.etiqueta))],
                 selected: {v.rol},
-                onSelectionChanged: activa ? (s) => _cambiarRol(s.first) : null,
+                onSelectionChanged: puedeEditarFicha ? (s) => _cambiarRol(s.first) : null,
               ),
               const SizedBox(height: 16),
               const Text('Trayectoria', style: TextStyle(fontWeight: FontWeight.w800)),
@@ -372,7 +385,8 @@ class _FichaVoluntariaDialogState extends State<_FichaVoluntariaDialog> {
         ),
       ),
       actions: [
-        if (v.retirada)
+        if (!widget.soloAsignacionCursos) 
+         if (v.retirada)
           TextButton.icon(
             onPressed: _procesando ? null : _reincorporar,
             icon: const Icon(Icons.restart_alt_rounded, size: 18),
@@ -410,8 +424,8 @@ class _FichaVoluntariaDialogState extends State<_FichaVoluntariaDialog> {
         DirectorioChip(v.cuenta.etiqueta, tono: tono),
         const SizedBox(width: 10),
         Expanded(child: Text(texto, style: const TextStyle(fontSize: 12.5))),
-        if (v.cuenta == CuentaVoluntaria.sinAutorizacion && !v.retirada)
-          TextButton(onPressed: _procesando ? null : _renovar, child: const Text('Renovar autorización')),
+        if (v.cuenta == CuentaVoluntaria.sinAutorizacion && !v.retirada && !widget.soloAsignacionCursos)
+  TextButton(onPressed: _procesando ? null : _renovar, child: const Text('Renovar autorización')),
       ],
     );
   }

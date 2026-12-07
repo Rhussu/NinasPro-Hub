@@ -6,8 +6,10 @@ import '../../models/sesion_usuario.dart';
 import '../../repositories/alertas_repository.dart';
 import '../../repositories/catalogo_repository.dart';
 import '../../repositories/clase_repository.dart';
+import '../../repositories/encuestas_repository.dart' show EncuestasRepository;
 import '../../repositories/evidencias_repository.dart';
 import '../../repositories/justificativos_repository.dart';
+import '../../repositories/planificacion_repository.dart';
 import '../../repositories/roles_repository.dart';
 import '../../repositories/reportes_repository.dart';
 import '../../repositories/voluntariado_repository.dart';
@@ -17,6 +19,7 @@ import '../../widgets/ninaspro_speed_dial.dart';
 import '../ajustes/accesos_rol.dart';
 import '../calendario/calendario_screen.dart';
 import '../directorio/directorio_voluntariado_view.dart';
+import '../planificacion/planificacion_curso_view.dart';
 import '../directorio/directorio_exportar_view.dart';
 import '../directorio/directorio_auditoria_view.dart';
 import '../tutora/accesos_clase.dart';
@@ -25,9 +28,13 @@ import '../tutora/clase_sesion_views.dart';
 import '../tutora/fotos_clase_view.dart';
 import '../tutora/inicio_tutora_widgets.dart';
 import 'alertas_desercion_view.dart';
+import 'consentimientos_pendientes_view.dart';
+import 'encuestas_resultados_view.dart';
 import 'evidencias_pendientes_view.dart';
 import 'gestion_tutoras_views.dart';
 import 'justificativos_gestion.dart';
+import '../../repositories/accesos_repository.dart';
+import '../accesos/accesos_view.dart';
 
 /// Pantalla móvil para el Equipo de Gestión de Sede en NiñasPro Hub.
 ///
@@ -36,7 +43,7 @@ import 'justificativos_gestion.dart';
 ///   Por eso el Speed Dial da acceso a las mismas pantallas de clase que la Tutora
 ///   (asistencia, ejercicios, fotos y Kahoot), compartidas vía [ClaseSesionController].
 /// - Pantalla principal con resumen de la sede, bandeja de justificativos, clases
-///   sin foto tras 48 horas (US-20) y alertas activas.
+///   sin foto tras 48 horas (US-20), consentimientos pendientes (RF-4 E1) y alertas activas.
 /// - US-16/US-37: Aprobación, rechazo, registro y eliminación exclusiva de justificativos.
 /// - US-39/US-40: Alertas de deserción de la sede y registro del contacto con la apoderada.
 /// - Registra en [accesos] lo mismo que sus tarjetas y su Speed Dial, más el
@@ -63,8 +70,17 @@ class GestionMobileScreen extends StatefulWidget {
   /// Calendario de clases de la sede (US-03)
   final CatalogoRepository? catalogo;
 
-  /// Voluntariado de la sede en solo lectura (US-32)
+  /// Voluntariado de la sede (US-32, RF-1)
   final VoluntariadoRepository? voluntariado;
+
+  /// Autorización de correos de alumnas de la sede (RF-2)
+  final AccesosRepository? accesosRepository;
+
+  /// Editor de la planificación de las clases de la sede (RF-13)
+  final PlanificacionRepository? planificacion;
+
+  /// Resultados de la encuesta mensual de los cursos de la sede (RF-21)
+  final EncuestasRepository? encuestas;
 
   /// Reportes de una sede asignada (RF-11)
   final ReportesRepository? reportes;
@@ -82,6 +98,9 @@ class GestionMobileScreen extends StatefulWidget {
     this.alertas,
     this.catalogo,
     this.voluntariado,
+    this.accesosRepository,
+    this.planificacion,
+    this.encuestas,
     this.reportes,
     this.accesos,
   });
@@ -102,6 +121,9 @@ class _GestionMobileScreenState extends State<GestionMobileScreen> {
 
   /// Clases realizadas hace más de 48 horas sin foto (US-20)
   List<EvidenciaPendiente> _evidenciasPendientes = const [];
+
+  /// Preinscritas sin autorización de datos tras 2 sesiones (RF-4 E1)
+  List<ConsentimientoPendiente> _consentimientos = const [];
 
   // Mi registro como tutora: asistencia y rol de cada clase del curso
   List<ClaseTutoraResumen> _miHistorial = [];
@@ -142,10 +164,27 @@ class _GestionMobileScreenState extends State<GestionMobileScreen> {
     await _bandeja?.cargar();
     await _cargarEvidenciasPendientes();
     await _cargarAlertas();
+    await _cargarConsentimientos();
     await _cargarMiAsistencia();
 
     if (!mounted) return;
     setState(() => _cargando = false);
+  }
+
+  Future<void> _cargarConsentimientos() async {
+    try {
+      _consentimientos = await widget.alertas?.consentimientosPendientes() ?? const [];
+    } catch (_) {
+      // Sin conexión se mantiene la lista anterior
+    }
+  }
+
+  Future<void> _abrirConsentimientos() async {
+    final repo = widget.alertas;
+    if (repo == null) return;
+    await _abrirPantallaClase('Consentimientos pendientes', ConsentimientosPendientesView(repository: repo));
+    await _cargarConsentimientos();
+    if (mounted) setState(() {});
   }
 
   Future<void> _cargarAlertas() async {
@@ -289,6 +328,22 @@ class _GestionMobileScreenState extends State<GestionMobileScreen> {
     setState(() {});
   }
 
+  // Planificación de los cursos de la sede: al volver se relee la clase de hoy (RF-13)
+  Future<void> _abrirPlanificacion(PlanificacionRepository repo) async {
+    await _abrirPantallaClase(
+      'Planificación del curso',
+      PlanificacionCursoView(repository: repo, cursos: _clase.cursos, cursoInicialId: _clase.curso?.id),
+    );
+    await _clase.cargarCursoActual();
+    if (!mounted) return;
+    setState(() {});
+  }
+
+  Future<void> _abrirEncuestas(EncuestasRepository repo) => _abrirPantallaClase(
+    'Encuestas mensuales',
+    EncuestasResultadosView(repository: repo, cursos: _clase.cursos, cursoInicialId: _clase.curso?.id),
+  );
+
   // Abre una pantalla de la clase o de tutoras
   Future<void> _abrirPantallaClase(String titulo, Widget vista) =>
       abrirPantallaSecundaria(context, titulo, vista);
@@ -356,6 +411,8 @@ class _GestionMobileScreenState extends State<GestionMobileScreen> {
     final bandeja = _bandeja;
     final catalogo = widget.catalogo;
     final voluntariado = widget.voluntariado;
+    final planificacion = widget.planificacion;
+    final encuestas = widget.encuestas;
     final alertas = _alertasActivas.length;
     final pendientes = bandeja?.cantidad(EstadoJustificativo.pendiente) ?? 0;
     final registradas = _misClasesRegistradas;
@@ -391,6 +448,16 @@ class _GestionMobileScreenState extends State<GestionMobileScreen> {
           abrir: widget.alertas == null ? null : _abrirAlertas,
         ),
         AccesoRol(
+          icono: Icons.verified_user_rounded,
+          titulo: 'Consentimientos pendientes',
+          subtitulo: _consentimientos.isEmpty
+              ? 'Autorizaciones de datos al día'
+              : _consentimientos.length == 1
+              ? '1 alumna sin autorización tras 2 sesiones'
+              : '${_consentimientos.length} alumnas sin autorización tras 2 sesiones',
+          abrir: widget.alertas == null ? null : _abrirConsentimientos,
+        ),
+        AccesoRol(
           icono: Icons.no_photography_rounded,
           titulo: 'Evidencias pendientes (> 48 h)',
           subtitulo: _evidenciasPendientes.isEmpty
@@ -419,6 +486,12 @@ class _GestionMobileScreenState extends State<GestionMobileScreen> {
               : () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => CalendarioScreen(repository: catalogo))),
         ),
         AccesoRol(
+          icono: Icons.rate_review_rounded,
+          titulo: 'Encuestas mensuales',
+          subtitulo: 'Participación, resultados y comentarios anónimos de cada curso',
+          abrir: encuestas == null ? null : () => _abrirEncuestas(encuestas),
+        ),
+        AccesoRol(
           icono: Icons.file_download_rounded,
           titulo: 'Exportar reportes',
           subtitulo: 'Asistencia, nómina y participación de tu sede',
@@ -440,12 +513,28 @@ class _GestionMobileScreenState extends State<GestionMobileScreen> {
         AccesoRol(
           icono: Icons.volunteer_activism_rounded,
           titulo: 'Voluntariado de la sede',
-          subtitulo: 'Fichas, adhesión y cursos, en solo lectura',
+          subtitulo: 'Asigna o quita tutoras en los cursos de tu sede',
           abrir: voluntariado == null || catalogo == null
               ? null
               : () => _abrirPantallaClase(
                   'Voluntariado',
-                  DirectorioVoluntariadoView(repository: voluntariado, catalogo: catalogo, soloLectura: true),
+                  DirectorioVoluntariadoView(
+                    repository: voluntariado,
+                    catalogo: catalogo,
+                    soloLectura: true,
+                    puedeAsignarCursos: true,
+                  ),
+                ),
+        ),
+        AccesoRol(
+          icono: Icons.vpn_key_rounded,
+          titulo: 'Accesos de alumnas',
+          subtitulo: 'Autoriza correos de alumnas de tu sede para crear su cuenta',
+          abrir: widget.accesosRepository == null
+              ? null
+              : () => _abrirPantallaClase(
+                  'Accesos de alumnas',
+                  AccesosView(repository: widget.accesosRepository!, sesion: widget.sesion),
                 ),
         ),
       ]),
@@ -456,6 +545,12 @@ class _GestionMobileScreenState extends State<GestionMobileScreen> {
           subtitulo: '${registradas.where((c) => c.estado == EstadoAsistencia.presente).length} de '
               '${registradas.length} clases, con tus roles',
           abrir: _abrirMiAsistencia,
+        ),
+        AccesoRol(
+          icono: Icons.edit_note_rounded,
+          titulo: 'Planificación del curso',
+          subtitulo: 'Tema, descripción y recursos de cada clase',
+          abrir: planificacion == null ? null : () => _abrirPlanificacion(planificacion),
         ),
         ?accesoRecursosCurso(context, _clase.curso),
       ]),
@@ -551,7 +646,8 @@ class _GestionMobileScreenState extends State<GestionMobileScreen> {
         // Planificación de la clase de hoy, curso y sede
         BannerBienvenidaTutora(
           nombre: widget.sesion.nombres,
-          sesion: _clase.sesionActual,
+          sesion: claseDelBanner(_clase.sesiones, _clase.hoy()),
+          hoy: _clase.hoy(),
           cursoNombre: curso?.nombre,
           sedeNombre: curso?.sedeNombre ?? widget.sesion.sedePrincipal?.nombre,
         ),
@@ -644,6 +740,35 @@ class _GestionMobileScreenState extends State<GestionMobileScreen> {
                 child: TarjetaEvidenciaPendiente(evidencia: e),
               )),
         const SizedBox(height: 20),
+
+        // Preinscritas sin autorización de datos tras 2 sesiones (RF-4 E1): solo si hay
+        if (_consentimientos.isNotEmpty) ...[
+          _buildEncabezadoSeccion(
+            isDark,
+            icon: Icons.verified_user_outlined,
+            titulo: 'Consentimientos pendientes',
+            cantidad: _consentimientos.length,
+            color: NinasProColors.warning700,
+          ),
+          const SizedBox(height: 10),
+          const NotaConsentimientosPendientes(),
+          const SizedBox(height: 10),
+          ..._consentimientos.take(3).map((p) => Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: TarjetaConsentimientoPendiente(pendiente: p),
+              )),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: _abrirConsentimientos,
+              icon: const Icon(Icons.list_alt_rounded, size: 18),
+              label: Text(
+                _consentimientos.length > 3 ? 'Ver las ${_consentimientos.length} pendientes' : 'Ver los pendientes',
+              ),
+            ),
+          ),
+          const SizedBox(height: 20),
+        ],
 
         // Alertas de deserción: 3 inasistencias seguidas sin justificar (US-39, US-40)
         if (widget.alertas != null) ...[
