@@ -6,6 +6,7 @@ import 'package:ninas_pro_hub/models/sesion_usuario.dart';
 import 'package:ninas_pro_hub/repositories/justificativos_repository.dart';
 import 'package:ninas_pro_hub/screens/ajustes/accesos_rol.dart';
 import 'package:ninas_pro_hub/screens/directorio/directorio_widgets.dart';
+import 'package:ninas_pro_hub/screens/directorio/directorio_exportar_view.dart';
 import 'package:ninas_pro_hub/screens/hub_shell_screen.dart';
 import 'package:ninas_pro_hub/screens/tutora/inicio_tutora_widgets.dart';
 import 'package:ninas_pro_hub/widgets/ninaspro_recursos_curso.dart';
@@ -167,6 +168,7 @@ void main() {
       }
       // Con un solo curso no se elige curso (queda solo el de Mi perfil)
       expect(find.widgetWithText(ListTile, 'Curso'), findsOneWidget);
+      expect(find.text('Exportar reportes'), findsNothing);
       // La tutora no ve lo de Gestión ni de la Directiva
       for (final ajena in [
         'GESTIÓN DE LA SEDE',
@@ -257,7 +259,7 @@ void main() {
       justificativos = FakeJustificativosRepository(clase: clase);
     });
 
-    testWidgets('Ajustes llega a la clase, a la gestión de la sede y a su trabajo, sin reportes', (tester) async {
+    testWidgets('Ajustes llega a la clase, a la gestión de la sede y a exportar reportes', (tester) async {
       await abrirShell(tester, SesionesDemo.gestion);
 
       const entradaDeAccion = {
@@ -284,16 +286,39 @@ void main() {
         'Alertas de deserción',
         'Calendario de clases',
         'Voluntariado de la sede',
+        'Exportar reportes',
         'Mi asistencia',
         'Recursos del curso',
       ]) {
         expect(find.widgetWithText(ListTile, entrada), findsOneWidget, reason: 'falta la entrada $entrada');
       }
       expect(find.text('1 por contactar'), findsOneWidget);
-      // Exportar, auditoría, accesos y alumnas son de la Directiva (decidido el 2026-11-16)
-      for (final ajena in ['Exportar', 'Auditoría', 'Accesos', 'Nómina de alumnas', 'Gestión en todas las sedes']) {
+      // RF-11: exportar reportes se habilita; las demás restricciones del MVP se conservan.
+      for (final ajena in ['Auditoría', 'Accesos', 'Nómina de alumnas', 'Gestión en todas las sedes']) {
         expect(find.text(ajena), findsNothing, reason: 'Gestión no ve $ajena');
       }
+    });
+
+    testWidgets('Gestión con varias sedes elige una para exportar', (tester) async {
+      const sesion = SesionUsuario(
+        perfilId: 'perfil-camila',
+        rol: RolUsuario.equipoGestion,
+        nombres: 'Camila',
+        apellidos: 'Sepúlveda',
+        correo: 'camila.sepulveda@ninaspro.cl',
+        sedes: [
+          SedeAsignada(id: 'sede-beauchef', nombre: 'Sede Beauchef'),
+          SedeAsignada(id: 'sede-sj', nombre: 'Sede San Joaquín'),
+        ],
+      );
+      await abrirShell(tester, sesion);
+      await abrirAjustes(tester);
+      await tocar(tester, 'Exportar reportes');
+      expect(find.text('Elige la sede'), findsOneWidget);
+      await tester.tap(find.widgetWithText(SimpleDialogOption, 'Sede San Joaquín'));
+      await tester.pumpAndSettle();
+      final vista = tester.widget<DirectorioExportarView>(find.byType(DirectorioExportarView));
+      expect(vista.sedeFijaId, 'sede-sj');
     });
 
     testWidgets('cada entrada abre la misma vista de Gestión', (tester) async {
@@ -311,6 +336,14 @@ void main() {
       );
       await abrirYVolver(tester, 'Calendario de clases', barra('Calendario de clases'));
       await abrirYVolver(tester, 'Mi asistencia', barra('Mi Asistencia'));
+
+      await tocar(tester, 'Exportar reportes');
+      expect(barra('Exportar reportes'), findsOneWidget);
+      final vista = tester.widget<DirectorioExportarView>(find.byType(DirectorioExportarView));
+      expect(vista.sedeFijaId, SesionesDemo.gestion.sedePrincipal!.id);
+      expect(vista.permiteNomina, isTrue);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
 
       // La bandeja completa, con sus filtros y el botón para ingresar el aviso de una apoderada
       await tocar(tester, 'Justificativos');
@@ -342,6 +375,7 @@ void main() {
 
       await abrirAjustes(tester);
       enOrden(tester, ['MI ASISTENCIA', 'MI PROGRESO', 'MI CURSO', 'MI PERFIL', 'APODERADO/A', 'CUENTA']);
+      expect(find.text('Exportar reportes'), findsNothing);
       for (final ajena in ['LA CLASE DE HOY', 'Asistencia de tutoras', 'Justificativos', 'Roles de la clase']) {
         expect(find.text(ajena), findsNothing, reason: 'la alumna no ve $ajena');
       }

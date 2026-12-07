@@ -196,14 +196,62 @@ void main() {
     expect(ultimaDescarga!.nombre, endsWith('.xlsx'));
   });
 
-  testWidgets('Gestión exporta con su sede fija y sin la nómina (US-21 E3)', (tester) async {
+  testWidgets('Gestión exporta nómina identificada y disociada con sede fija (RF-11)', (tester) async {
     await abrir(
       tester,
-      DirectorioExportarView(repository: reportes, catalogo: catalogo, sedeFijaId: 'sede-a', permiteNomina: false),
+      DirectorioExportarView(repository: reportes, catalogo: catalogo, sedeFijaId: 'sede-a', permiteNomina: true),
     );
-    expect(find.text('Nómina de alumnas'), findsNothing);
     expect(find.widgetWithText(Chip, 'Sede Beauchef'), findsOneWidget);
+    expect(find.byWidgetPredicate((w) => w is FiltroDesplegable && w.etiqueta == 'Sede'), findsNothing);
+
+    await tester.tap(find.text('Nómina de alumnas'));
+    await tester.pumpAndSettle();
+    expect(reportes.vistasPrevias.last.tipo, TipoReporte.nomina);
     expect(reportes.vistasPrevias.last.sedeId, 'sede-a');
+    expect(reportes.exportaciones, isEmpty);
+    expect(find.text('22.341.890-2'), findsWidgets);
+
+    await tester.tap(find.text('CSV'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Exportar CSV'));
+    await tester.pumpAndSettle();
+    expect(reportes.exportaciones.single.$1.sedeId, 'sede-a');
+    expect(reportes.exportaciones.single.$1.disociado, isFalse);
+    expect(utf8.decode(ultimaDescarga!.bytes), contains('22.341.890-2'));
+
+    await tester.tap(find.text('Exportar con datos disociados (anonimizado)'));
+    await tester.pumpAndSettle();
+    expect(find.text('22.341.890-2'), findsNothing);
+    expect(find.text('ALUMNA-001'), findsWidgets);
+    await tester.tap(find.text('Exportar CSV'));
+    await tester.pumpAndSettle();
+    expect(reportes.exportaciones.last.$1.disociado, isTrue);
+    expect(utf8.decode(ultimaDescarga!.bytes), isNot(contains('22.341.890-2')));
+    expect(utf8.decode(ultimaDescarga!.bytes), contains('ALUMNA-001'));
+
+    await tester.tap(find.text('XLSX'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Exportar XLSX'));
+    await tester.pumpAndSettle();
+    expect(reportes.exportaciones.last.$2, FormatoExportacion.xlsx);
+    expect(ultimaDescarga!.nombre, endsWith('.xlsx'));
+    expect(reportes.exportaciones.every((e) => e.$1.sedeId == 'sede-a' && e.$1.tipo == TipoReporte.nomina), isTrue);
+  });
+
+  testWidgets('el filtro de reporte de Gestión cabe en móvil', (tester) async {
+    await abrir(
+      tester,
+      DirectorioExportarView(repository: reportes, catalogo: catalogo, sedeFijaId: 'sede-a'),
+    );
+    tester.view.physicalSize = const Size(360, 900);
+    await tester.pumpAndSettle();
+    expect(find.byType(DropdownButtonFormField<TipoReporte>), findsOneWidget);
+    await tester.tap(find.byType(DropdownButtonFormField<TipoReporte>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Nómina de alumnas').last);
+    await tester.pumpAndSettle();
+    expect(reportes.vistasPrevias.last.tipo, TipoReporte.nomina);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('si la base rechaza el reporte se muestra el motivo', (tester) async {

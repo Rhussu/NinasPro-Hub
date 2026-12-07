@@ -230,6 +230,7 @@ class _HubShellScreenState extends State<HubShellScreen> {
         alertas: widget.alertasRepository,
         catalogo: widget.catalogoRepository,
         voluntariado: widget.voluntariadoRepository,
+        reportes: widget.reportesRepository,
         accesos: _accesos,
       ),
       RolUsuario.tutora => TutoraMobileScreen(
