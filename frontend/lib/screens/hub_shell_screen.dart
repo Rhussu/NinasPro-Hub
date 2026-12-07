@@ -9,6 +9,7 @@ import '../../repositories/catalogo_repository.dart';
 import '../../repositories/clase_repository.dart';
 import '../../repositories/evidencias_repository.dart';
 import '../../repositories/justificativos_repository.dart';
+import '../../repositories/planificacion_repository.dart';
 import '../../repositories/portal_repository.dart';
 import '../../repositories/reportes_repository.dart';
 import '../../repositories/roles_repository.dart';
@@ -80,6 +81,9 @@ class HubShellScreen extends StatefulWidget {
   /// Portal de la alumna autenticada (US-25..US-27)
   final PortalRepository? portalRepository;
 
+  /// Editor de la planificación de las clases (RF-13)
+  final PlanificacionRepository? planificacionRepository;
+
   const HubShellScreen({
     super.key,
     required this.sesion,
@@ -97,6 +101,7 @@ class HubShellScreen extends StatefulWidget {
     this.reportesRepository,
     this.alertasRepository,
     this.portalRepository,
+    this.planificacionRepository,
   });
 
   @override
@@ -230,6 +235,7 @@ class _HubShellScreenState extends State<HubShellScreen> {
         alertas: widget.alertasRepository,
         catalogo: widget.catalogoRepository,
         voluntariado: widget.voluntariadoRepository,
+        planificacion: widget.planificacionRepository,
         accesos: _accesos,
       ),
       RolUsuario.tutora => TutoraMobileScreen(
@@ -238,6 +244,7 @@ class _HubShellScreenState extends State<HubShellScreen> {
         evidencias: widget.evidenciasRepository,
         roles: widget.rolesRepository,
         catalogo: widget.catalogoRepository,
+        planificacion: widget.planificacionRepository,
         accesos: _accesos,
       ),
       RolUsuario.alumna => switch (widget.portalRepository) {

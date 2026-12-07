@@ -8,6 +8,7 @@ import '../../repositories/catalogo_repository.dart';
 import '../../repositories/clase_repository.dart';
 import '../../repositories/evidencias_repository.dart';
 import '../../repositories/justificativos_repository.dart';
+import '../../repositories/planificacion_repository.dart';
 import '../../repositories/roles_repository.dart';
 import '../../repositories/voluntariado_repository.dart';
 import '../../widgets/ninaspro_recursos_curso.dart';
@@ -16,6 +17,7 @@ import '../../widgets/ninaspro_speed_dial.dart';
 import '../ajustes/accesos_rol.dart';
 import '../calendario/calendario_screen.dart';
 import '../directorio/directorio_voluntariado_view.dart';
+import '../planificacion/planificacion_curso_view.dart';
 import '../tutora/accesos_clase.dart';
 import '../tutora/clase_sesion_controller.dart';
 import '../tutora/clase_sesion_views.dart';
@@ -63,6 +65,9 @@ class GestionMobileScreen extends StatefulWidget {
   /// Voluntariado de la sede en solo lectura (US-32)
   final VoluntariadoRepository? voluntariado;
 
+  /// Editor de la planificación de las clases de la sede (RF-13)
+  final PlanificacionRepository? planificacion;
+
   /// Entradas de Ajustes de Gestión
   final RegistroAccesos? accesos;
 
@@ -76,6 +81,7 @@ class GestionMobileScreen extends StatefulWidget {
     this.alertas,
     this.catalogo,
     this.voluntariado,
+    this.planificacion,
     this.accesos,
   });
 
@@ -282,6 +288,17 @@ class _GestionMobileScreenState extends State<GestionMobileScreen> {
     setState(() {});
   }
 
+  // Planificación de los cursos de la sede: al volver se relee la clase de hoy (RF-13)
+  Future<void> _abrirPlanificacion(PlanificacionRepository repo) async {
+    await _abrirPantallaClase(
+      'Planificación del curso',
+      PlanificacionCursoView(repository: repo, cursos: _clase.cursos, cursoInicialId: _clase.curso?.id),
+    );
+    await _clase.cargarCursoActual();
+    if (!mounted) return;
+    setState(() {});
+  }
+
   // Abre una pantalla de la clase o de tutoras
   Future<void> _abrirPantallaClase(String titulo, Widget vista) =>
       abrirPantallaSecundaria(context, titulo, vista);
@@ -318,6 +335,7 @@ class _GestionMobileScreenState extends State<GestionMobileScreen> {
     final bandeja = _bandeja;
     final catalogo = widget.catalogo;
     final voluntariado = widget.voluntariado;
+    final planificacion = widget.planificacion;
     final alertas = _alertasActivas.length;
     final pendientes = bandeja?.cantidad(EstadoJustificativo.pendiente) ?? 0;
     final registradas = _misClasesRegistradas;
@@ -399,6 +417,12 @@ class _GestionMobileScreenState extends State<GestionMobileScreen> {
           subtitulo: '${registradas.where((c) => c.estado == EstadoAsistencia.presente).length} de '
               '${registradas.length} clases, con tus roles',
           abrir: _abrirMiAsistencia,
+        ),
+        AccesoRol(
+          icono: Icons.edit_note_rounded,
+          titulo: 'Planificación del curso',
+          subtitulo: 'Tema, descripción y recursos de cada clase',
+          abrir: planificacion == null ? null : () => _abrirPlanificacion(planificacion),
         ),
         ?accesoRecursosCurso(context, _clase.curso),
       ]),
