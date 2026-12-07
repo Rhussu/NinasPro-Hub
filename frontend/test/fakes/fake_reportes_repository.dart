@@ -8,6 +8,16 @@ class FakeReportesRepository implements ReportesRepository {
   final List<ResumenSedeReporte> resumen;
   final List<SerieAsistencia> series;
   final List<EventoAuditoria> eventos;
+  final List<ResumenCursoReporte> cursos;
+
+  /// Asistencia por curso para el gráfico «Por curso»
+  final List<SerieAsistenciaCurso> seriesCurso;
+
+  /// Detalle de cada curso (RF-10); un curso sin detalle responde que no existe
+  final Map<String, DashboardCurso> dashboards;
+
+  /// Cursos cuyo detalle se pidió
+  final cursosAbiertos = <String>[];
 
   /// Exportaciones registradas (la vista previa no cuenta)
   final exportaciones = <(FiltroReporte, FormatoExportacion)>[];
@@ -28,9 +38,148 @@ class FakeReportesRepository implements ReportesRepository {
     List<ResumenSedeReporte>? resumen,
     List<SerieAsistencia>? series,
     List<EventoAuditoria>? eventos,
+    List<ResumenCursoReporte>? cursos,
+    List<SerieAsistenciaCurso>? seriesCurso,
+    Map<String, DashboardCurso>? dashboards,
   }) : resumen = resumen ?? _resumenDemo,
        series = series ?? seriesDemo(),
-       eventos = eventos ?? eventosDemo();
+       eventos = eventos ?? eventosDemo(),
+       cursos = cursos ?? _cursosDemo,
+       seriesCurso = seriesCurso ?? seriesCursoDemo(),
+       dashboards = dashboards ?? {'inst-pcb': dashboardDemo()};
+
+  static const _cursosDemo = [
+    ResumenCursoReporte(
+      instanciaId: 'inst-pcb',
+      sedeId: 'sede-beauchef',
+      sedeNombre: 'Sede Beauchef',
+      cursoCodigo: 'PCB',
+      cursoNombre: 'Programación Competitiva Básica (Python)',
+      periodo: '2026-2',
+      alumnasActivas: 8,
+      asistenciaPromedio: 77.5,
+      sesionesRealizadas: 4,
+      sesionesTotales: 10,
+      alumnasBajoMeta: 2,
+      fotosPendientes: 1,
+    ),
+    ResumenCursoReporte(
+      instanciaId: 'inst-pcb-sj',
+      sedeId: 'sede-sj',
+      sedeNombre: 'Sede San Joaquín',
+      cursoCodigo: 'PCB',
+      cursoNombre: 'Programación Competitiva Básica (Python)',
+      periodo: '2026-2',
+      seccion: 2,
+      alumnasActivas: 3,
+      asistenciaPromedio: 86.0,
+      sesionesRealizadas: 4,
+      sesionesTotales: 9,
+    ),
+    ResumenCursoReporte(
+      instanciaId: 'inst-pcb-1',
+      sedeId: 'sede-beauchef',
+      sedeNombre: 'Sede Beauchef',
+      cursoCodigo: 'PCB',
+      cursoNombre: 'Programación Competitiva Básica (Python)',
+      periodo: '2026-1',
+      vigente: false,
+      alumnasActivas: 0,
+      asistenciaPromedio: 91.2,
+      sesionesRealizadas: 12,
+      sesionesTotales: 12,
+    ),
+  ];
+
+  /// Cuatro cursos: en período, dos secciones de PCB en Beauchef y PCB en San Joaquín;
+  /// fuera de período, el PCB del semestre anterior en Beauchef
+  static List<SerieAsistenciaCurso> seriesCursoDemo() => [
+    for (final (id, sede, sedeNombre, seccion, periodo, vigente, mes, total) in [
+      ('inst-pcb', 'sede-beauchef', 'Sede Beauchef', 1, '2026-2', true, 10, 8),
+      ('inst-pcb-b', 'sede-beauchef', 'Sede Beauchef', 2, '2026-2', true, 10, 6),
+      ('inst-pcb-sj', 'sede-sj', 'Sede San Joaquín', 1, '2026-2', true, 10, 3),
+      ('inst-pcb-1', 'sede-beauchef', 'Sede Beauchef', 1, '2026-1', false, 4, 10),
+    ])
+      SerieAsistenciaCurso(
+        instanciaId: id,
+        sedeId: sede,
+        sedeNombre: sedeNombre,
+        cursoCodigo: 'PCB',
+        cursoNombre: 'Programación Competitiva Básica (Python)',
+        seccion: seccion,
+        periodo: periodo,
+        vigente: vigente,
+        puntos: [
+          for (var i = 0; i < 4; i++)
+            PuntoAsistencia(fecha: DateTime(2026, mes, 3 + 7 * i), presentes: total - 1 - i % 2, total: total),
+        ],
+      ),
+  ];
+
+  /// Curso de Beauchef: 4 clases realizadas, una suspendida, dos alumnas bajo la meta y una foto pendiente
+  static DashboardCurso dashboardDemo() => DashboardCurso(
+    instanciaId: 'inst-pcb',
+    codigo: 'PCB',
+    nombre: 'Programación Competitiva Básica (Python)',
+    sedeNombre: 'Sede Beauchef',
+    periodo: '2026-2',
+    diaSemana: 'Sábado',
+    horaInicio: '10:00',
+    horaFin: '13:00',
+    tutoras: const ['Daniela Valenzuela Castro', 'Camila Sepúlveda Rivas'],
+    alumnasActivas: 8,
+    alumnasPreinscritas: 1,
+    alumnasRetiradas: 1,
+    sesionesTotales: 10,
+    sesionesRealizadas: 4,
+    sesionesProgramadas: 6,
+    sesionesSuspendidas: 1,
+    asistenciaPromedio: 77.5,
+    clases: [
+      for (var i = 0; i < 4; i++)
+        ClaseDashboard(
+          claseId: 'clase-${i + 1}',
+          numeroSesion: i + 1,
+          fecha: DateTime(2026, 10, 3 + 7 * i),
+          estado: 'realizada',
+          tema: 'Tema ${i + 1}',
+          presentes: 6 + i % 2,
+          ausentes: 2 - i % 2,
+          total: 8,
+        ),
+      ClaseDashboard(claseId: 'clase-5', numeroSesion: 5, fecha: DateTime(2026, 10, 31), estado: 'suspendida'),
+      ClaseDashboard(claseId: 'clase-6', numeroSesion: 6, fecha: DateTime(2026, 11, 7), estado: 'programada'),
+    ],
+    bajoMeta: const [
+      AlumnaBajoMeta(
+        inscripcionId: 'insc-1',
+        nombre: 'Florencia Muñoz Tapia',
+        porcentaje: 50,
+        asistidas: 2,
+        realizadas: 4,
+        umbral: 80,
+        alertaActiva: true,
+      ),
+      AlumnaBajoMeta(
+        inscripcionId: 'insc-2',
+        nombre: 'Josefa Rojas Pérez',
+        porcentaje: 66.7,
+        asistidas: 2,
+        realizadas: 3,
+        umbral: 70,
+      ),
+    ],
+    fotosPendientes: [
+      FotoPendienteCurso(
+        claseId: 'clase-4',
+        numeroSesion: 4,
+        fecha: DateTime(2026, 10, 24),
+        tema: 'Tema 4',
+        horasSinFoto: 72,
+        tutoras: 'Daniela Valenzuela Castro',
+      ),
+    ],
+  );
 
   static const _resumenDemo = [
     ResumenSedeReporte(
@@ -153,6 +302,23 @@ class FakeReportesRepository implements ReportesRepository {
 
   @override
   Future<List<SerieAsistencia>> asistenciaPorClase() async => List.of(series);
+
+  @override
+  Future<List<SerieAsistenciaCurso>> asistenciaPorCurso() async => List.of(seriesCurso);
+
+  @override
+  Future<List<ResumenCursoReporte>> resumenCursos({String? sedeId}) async {
+    if (sinConexion) throw Exception('sin conexión');
+    return [for (final c in cursos) if (sedeId == null || c.sedeId == sedeId) c];
+  }
+
+  @override
+  Future<Resultado<DashboardCurso>> dashboardCurso(String instanciaId) async {
+    cursosAbiertos.add(instanciaId);
+    if (rechazo != null) return Resultado.error(rechazo);
+    final d = dashboards[instanciaId];
+    return d == null ? const Resultado.error('El curso no existe.') : Resultado.ok(d);
+  }
 
   @override
   Future<Resultado<Reporte>> vistaPrevia(FiltroReporte filtro) async {
