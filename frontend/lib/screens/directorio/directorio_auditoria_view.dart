@@ -12,8 +12,9 @@ import 'directorio_widgets.dart';
 /// La base acota el alcance: Gestión ve solo lo ocurrido en su sede (E3).
 class DirectorioAuditoriaView extends StatefulWidget {
   final ReportesRepository repository;
+  final bool soloSedesAsignadas;
 
-  const DirectorioAuditoriaView({super.key, required this.repository});
+  const DirectorioAuditoriaView({super.key, required this.repository, this.soloSedesAsignadas = false});
 
   @override
   State<DirectorioAuditoriaView> createState() => _DirectorioAuditoriaViewState();
@@ -23,6 +24,12 @@ class _DirectorioAuditoriaViewState extends State<DirectorioAuditoriaView> {
   bool _cargando = true;
   String? _error;
   List<EventoAuditoria> _eventos = [];
+  static const _tamanoPagina = 50;
+  int _pagina = 0;
+  bool _haySiguiente = false;
+  int _solicitud = 0; // Descarta respuestas tardías de filtros anteriores.
+  String _usuariaAplicada = '';
+  String _rutAplicado = '';
 
   final _usuaria = TextEditingController();
   final _rut = TextEditingController();
@@ -43,24 +50,36 @@ class _DirectorioAuditoriaViewState extends State<DirectorioAuditoriaView> {
     super.dispose();
   }
 
-  Future<void> _buscar() async {
+  Future<void> _buscar() {
+    _usuariaAplicada = _usuaria.text;
+    _rutAplicado = _rut.text;
+    return _cargarPagina(0);
+  }
+
+  Future<void> _cargarPagina(int pagina) async {
+    final solicitud = ++_solicitud;
     setState(() => _cargando = true);
     try {
       final eventos = await widget.repository.auditoria(
         desde: _desde,
         hasta: _hasta,
-        usuaria: _usuaria.text,
+        usuaria: _usuariaAplicada,
         tipo: _tipo,
-        rutAlumna: _rut.text,
+        rutAlumna: _rutAplicado,
+        // El registro adicional solo indica si existe una página siguiente.
+        limite: _tamanoPagina + 1,
+        offset: pagina * _tamanoPagina,
       );
-      if (!mounted) return;
+      if (!mounted || solicitud != _solicitud) return;
       setState(() {
-        _eventos = eventos;
+        _pagina = pagina;
+        _haySiguiente = eventos.length > _tamanoPagina;
+        _eventos = eventos.take(_tamanoPagina).toList();
         _error = null;
         _cargando = false;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || solicitud != _solicitud) return;
       setState(() {
         _error = 'No pudimos consultar la auditoría. Revisa la conexión e inténtalo nuevamente.';
         _cargando = false;
@@ -90,7 +109,7 @@ class _DirectorioAuditoriaViewState extends State<DirectorioAuditoriaView> {
       confirmText: 'Aceptar',
       saveText: 'Aceptar',
     );
-    if (rango == null) return;
+    if (rango == null || !mounted) return;
     setState(() {
       _desde = rango.start;
       _hasta = rango.end;
@@ -101,6 +120,7 @@ class _DirectorioAuditoriaViewState extends State<DirectorioAuditoriaView> {
   TonoChip _tonoTipo(TipoEventoAuditoria tipo) => switch (tipo) {
         TipoEventoAuditoria.modificacion => TonoChip.advertencia,
         TipoEventoAuditoria.exportacion => TonoChip.info,
+        TipoEventoAuditoria.descargaArchivo => TonoChip.info,
         TipoEventoAuditoria.accesoDenegado => TonoChip.error,
         TipoEventoAuditoria.seguridad => TonoChip.neutro,
       };
@@ -151,11 +171,13 @@ class _DirectorioAuditoriaViewState extends State<DirectorioAuditoriaView> {
   @override
   Widget build(BuildContext context) {
     return ListView(
-      padding: const EdgeInsets.all(28),
+      padding: EdgeInsets.all(MediaQuery.sizeOf(context).width < 600 ? 12 : 28),
       children: [
-        const DirectorioEncabezado(
+        DirectorioEncabezado(
           titulo: 'Auditoría',
-          subtitulo: 'Registro inmutable de accesos, consultas, modificaciones y descargas.',
+          subtitulo: widget.soloSedesAsignadas
+              ? 'Registro de modificaciones, exportaciones y solicitudes de acceso de tus sedes asignadas.'
+              : 'Registro inmutable de modificaciones, exportaciones y solicitudes de acceso a archivos.',
         ),
         DirectorioPanel(
           child: Column(
@@ -223,9 +245,27 @@ class _DirectorioAuditoriaViewState extends State<DirectorioAuditoriaView> {
               else if (_error != null)
                 Padding(padding: const EdgeInsets.all(16), child: Text(_error!))
               else ...[
-                Text(
-                  _eventos.length == 1 ? '1 evento' : '${_eventos.length} eventos',
-                  style: const TextStyle(fontSize: 12, color: NinasProColors.neutral500),
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      _eventos.length == 1 ? '1 evento' : '${_eventos.length} eventos',
+                      style: const TextStyle(fontSize: 12, color: NinasProColors.neutral500),
+                    ),
+                    if (_pagina > 0 || _haySiguiente) ...[
+                      Text('Página ${_pagina + 1}'),
+                      OutlinedButton(
+                        onPressed: _pagina > 0 ? () => _cargarPagina(_pagina - 1) : null,
+                        child: const Text('Anterior'),
+                      ),
+                      OutlinedButton(
+                        onPressed: _haySiguiente ? () => _cargarPagina(_pagina + 1) : null,
+                        child: const Text('Siguiente'),
+                      ),
+                    ],
+                  ],
                 ),
                 DirectorioTabla(
                   columnas: const ['Fecha', 'Usuaria', 'Sede', 'Acción', 'Detalle', 'Alumna'],

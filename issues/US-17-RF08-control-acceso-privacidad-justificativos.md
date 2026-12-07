@@ -37,4 +37,4 @@ assignees: ""
 ---
 
 ### 📝 Ajustes del MVP
-- Los justificativos son solo texto, sin archivos adjuntos: no hay bucket `justificativos` y `archivo_adjunto_url` queda sin uso (decidido el 2026-11-16).
+- RF-8: el bucket privado `justificativos` admite un PDF/JPG/JPEG/PNG de hasta 5 MB. `archivo_adjunto_url` guarda solo la ruta. La alumna titular y Gestión de su sede pueden abrirla; Directiva conserva la información de texto preexistente, pero no abre ni resuelve/elimina registros con archivo. Tutoras y otros roles no acceden al detalle ni al archivo. La RPC de RF-12 registra las solicitudes de apertura. Se debe verificar TC-11 con los tests SQL 14 y 20.

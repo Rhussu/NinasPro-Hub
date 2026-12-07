@@ -8,29 +8,16 @@ import 'directorio_alumnas_view.dart';
 import 'directorio_auditoria_view.dart';
 import 'directorio_dashboard_view.dart';
 import 'directorio_exportar_view.dart';
+import 'directorio_patrocinadores_view.dart';
 import 'directorio_voluntariado_view.dart';
 import 'directorio_widgets.dart';
 
 /// Pantalla Desktop / Web para la Directiva Nacional en NiñasPro Hub.
-///
-/// Vista nacional de todas las sedes con barra lateral:
-/// Dashboard, Alumnas (US-07, 08, 09, 10, 12), Voluntariado (US-30, 31, 32),
-/// Exportar (US-21, 22) y Auditoría (US-24).
-/// El catálogo (sedes, cursos, instancias y roles de tutoras) se administra desde Ajustes.
-/// Registra en [accesos] cada sección y sus acciones principales: desde Ajustes,
-/// la entrada cierra Ajustes y abre esa sección de la consola.
 class DirectorioDesktopScreen extends StatefulWidget {
-  /// Dashboard, exportación y auditoría (US-21..US-25)
   final ReportesRepository? reportesRepository;
-
-  /// Nómina real de alumnas (US-07..US-12); sin ella la sección pide conexión
   final AlumnasRepository? alumnasRepository;
-
-  /// Fichas del voluntariado (US-30..US-32) y el catálogo para sus sedes y cursos
   final VoluntariadoRepository? voluntariadoRepository;
   final CatalogoRepository? catalogoRepository;
-
-  /// Entradas de Ajustes de la Directiva
   final RegistroAccesos? accesos;
 
   const DirectorioDesktopScreen({
@@ -46,17 +33,12 @@ class DirectorioDesktopScreen extends StatefulWidget {
   State<DirectorioDesktopScreen> createState() => _DirectorioDesktopScreenState();
 }
 
-/// Secciones de la barra lateral, en orden
-enum SeccionDirectorio { dashboard, alumnas, voluntariado, exportar, auditoria }
+enum SeccionDirectorio { dashboard, alumnas, voluntariado, exportar, patrocinadores, auditoria }
 
 class _DirectorioDesktopScreenState extends State<DirectorioDesktopScreen> {
   SeccionDirectorio _seccion = SeccionDirectorio.dashboard;
-
-  // Acción que la sección abre apenas carga (llegando desde Ajustes)
   AccionAlumnas? _accionAlumnas;
   AccionVoluntariado? _accionVoluntariado;
-
-  // Cambia en cada llegada desde Ajustes: la sección se vuelve a abrir aunque ya estuviera elegida
   int _llegada = 0;
 
   @override
@@ -76,6 +58,7 @@ class _DirectorioDesktopScreenState extends State<DirectorioDesktopScreen> {
     OpcionMenuLateral(Icons.school_rounded, 'Alumnas'),
     OpcionMenuLateral(Icons.volunteer_activism_rounded, 'Voluntariado'),
     OpcionMenuLateral(Icons.file_download_rounded, 'Exportar'),
+    OpcionMenuLateral(Icons.handshake_rounded, 'Patrocinadores'),
     OpcionMenuLateral(Icons.policy_rounded, 'Auditoría'),
   ];
 
@@ -85,7 +68,6 @@ class _DirectorioDesktopScreenState extends State<DirectorioDesktopScreen> {
     _accionVoluntariado = null;
   });
 
-  // Desde Ajustes: vuelve a la consola y abre la sección (y su acción)
   void _irDesdeAjustes(SeccionDirectorio seccion, {AccionAlumnas? alumnas, AccionVoluntariado? voluntariado}) {
     Navigator.of(context).popUntil((ruta) => ruta.isFirst);
     setState(() {
@@ -96,7 +78,6 @@ class _DirectorioDesktopScreenState extends State<DirectorioDesktopScreen> {
     });
   }
 
-  /// Entradas de Ajustes: cada sección de la consola y sus acciones principales
   List<SeccionAccesos> _construirAccesos() {
     const sinConexion = 'Necesita la conexión con la base de datos.';
     final reportes = widget.reportesRepository != null;
@@ -134,6 +115,13 @@ class _DirectorioDesktopScreenState extends State<DirectorioDesktopScreen> {
           'Exportar',
           'Asistencia, participación y nómina en CSV o XLSX',
           SeccionDirectorio.exportar,
+          disponible: exportar,
+        ),
+        entrada(
+          Icons.handshake_rounded,
+          'Reporte patrocinadores',
+          'Cifras agregadas y fotos aptas por curso y período',
+          SeccionDirectorio.patrocinadores,
           disponible: exportar,
         ),
         entrada(
@@ -207,7 +195,6 @@ class _DirectorioDesktopScreenState extends State<DirectorioDesktopScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // Cada sección carga sus datos al abrirse, así siempre muestra lo último editado
     final contenido = switch (_seccion) {
       SeccionDirectorio.dashboard => switch (widget.reportesRepository) {
         final reportes? => DirectorioDashboardView(repository: reportes, onNavegar: _irA),
@@ -228,6 +215,10 @@ class _DirectorioDesktopScreenState extends State<DirectorioDesktopScreen> {
       SeccionDirectorio.exportar => switch ((widget.reportesRepository, widget.catalogoRepository)) {
         (final reportes?, final catalogo?) => DirectorioExportarView(repository: reportes, catalogo: catalogo),
         _ => const _SinConexion('La exportación necesita la conexión con la base de datos.'),
+      },
+      SeccionDirectorio.patrocinadores => switch ((widget.reportesRepository, widget.catalogoRepository)) {
+        (final reportes?, final catalogo?) => DirectorioPatrocinadoresView(repository: reportes, catalogo: catalogo),
+        _ => const _SinConexion('El reporte para patrocinadores necesita la conexión con la base de datos.'),
       },
       SeccionDirectorio.auditoria => switch (widget.reportesRepository) {
         final reportes? => DirectorioAuditoriaView(repository: reportes),

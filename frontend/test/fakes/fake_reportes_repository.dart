@@ -34,6 +34,27 @@ class FakeReportesRepository implements ReportesRepository {
   /// Si es true, los reportes no tienen filas
   bool vacio = false;
 
+  @override
+  Future<Resultado<ReportePatrocinadores>> reportePatrocinadores({
+    required String cursoId,
+    required String periodo,
+  }) async {
+    if (rechazo != null) return Resultado.error(rechazo);
+    return Resultado.ok(
+      ReportePatrocinadores(
+        cursoCodigo: 'PCB',
+        cursoNombre: 'Programación Competitiva Básica',
+        periodo: periodo,
+        sedes: 2,
+        sesionesRealizadas: 8,
+        presentes: 64,
+        registrosAsistencia: 80,
+        porcentajeAsistencia: 80.0,
+        fotosAptas: 6,
+      ),
+    );
+  }
+
   FakeReportesRepository({
     List<ResumenSedeReporte>? resumen,
     List<SerieAsistencia>? series,
@@ -355,12 +376,14 @@ class FakeReportesRepository implements ReportesRepository {
     String? usuaria,
     TipoEventoAuditoria? tipo,
     String? rutAlumna,
+    int limite = 500,
+    int offset = 0,
   }) async {
     if (sinConexion) throw Exception('sin conexión');
     String limpio(String s) => s.replaceAll(RegExp(r'[^0-9kK]'), '').toUpperCase();
     final u = usuaria?.trim().toLowerCase() ?? '';
     final rut = limpio(rutAlumna ?? '');
-    return [
+    final filtrados = [
       for (final e in eventos)
         if ((tipo == null || e.tipo == tipo) &&
             (u.isEmpty ||
@@ -371,5 +394,11 @@ class FakeReportesRepository implements ReportesRepository {
             (hasta == null || e.fecha.isBefore(hasta.add(const Duration(days: 1)))))
           e,
     ];
+    filtrados.sort((a, b) {
+      final porFecha = b.fecha.compareTo(a.fecha);
+      if (porFecha != 0) return porFecha;
+      return b.id.compareTo(a.id);
+    });
+    return filtrados.skip(offset).take(limite).toList();
   }
 }

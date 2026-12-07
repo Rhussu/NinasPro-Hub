@@ -3,12 +3,13 @@ import 'package:flutter/material.dart';
 import '../../config/ninaspro_colors.dart';
 import '../../config/ninaspro_theme.dart';
 import '../../repositories/justificativos_repository.dart';
+import '../../repositories/alumnas_repository.dart' show ArchivoAdjunto;
+import '../gestion/adjunto_justificativo.dart';
 import '../gestion/justificativos_gestion.dart'
     show AvisoPrivacidadJustificativo, EtiquetaEstadoJustificativo, SelectorMotivoJustificativo;
 
 /// La alumna justifica una inasistencia desde su portal (US-35): elige la
-/// clase, el motivo tipificado y explica con sus palabras (solo texto, sin
-/// archivos adjuntos). Queda pendiente para el Equipo de Gestión de su sede.
+/// clase, el motivo tipificado, explica y puede adjuntar un respaldo. Queda pendiente para el Equipo de Gestión de su sede.
 /// Devuelve true si se envió.
 Future<bool> mostrarModalJustificarFalta(BuildContext context, JustificativosRepository repository) async {
   final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -39,6 +40,9 @@ Future<bool> mostrarModalJustificarFalta(BuildContext context, JustificativosRep
   final detalleCtrl = TextEditingController();
   String? error;
   var enviando = false;
+  var seleccionando = false;
+  var seleccionFallida = false;
+  ArchivoAdjunto? adjunto;
 
   final enviado = await showModalBottomSheet<bool>(
     context: context,
@@ -48,6 +52,7 @@ Future<bool> mostrarModalJustificarFalta(BuildContext context, JustificativosRep
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setModal) {
         Future<void> enviar() async {
+          if (enviando || seleccionando || seleccionFallida) return;
           if (motivo == null) return setModal(() => error = 'Elige el motivo de tu inasistencia.');
           if (detalleCtrl.text.trim().isEmpty) {
             return setModal(() => error = 'Cuéntanos brevemente qué pasó.');
@@ -56,7 +61,18 @@ Future<bool> mostrarModalJustificarFalta(BuildContext context, JustificativosRep
             enviando = true;
             error = null;
           });
-          final r = await repository.enviar(clase: clase, motivo: motivo!, explicacion: detalleCtrl.text);
+          if (adjunto == null) {
+            final confirmado = await confirmarJustificativoSinRespaldo(ctx, registroGestion: false);
+            if (!ctx.mounted) return;
+            if (!confirmado) {
+              setModal(() => enviando = false);
+              return;
+            }
+          }
+          debugPrint('[RF8] Envío alumna con respaldo: ${adjunto != null}.');
+          final r = await repository.enviar(
+            clase: clase, motivo: motivo!, explicacion: detalleCtrl.text, adjunto: adjunto,
+          );
           if (!ctx.mounted) return;
           if (!r.ok) {
             return setModal(() {
@@ -119,7 +135,18 @@ Future<bool> mostrarModalJustificarFalta(BuildContext context, JustificativosRep
                             ),
                           ),
                       ],
-                      onChanged: (v) => setModal(() => clase = clases.firstWhere((c) => c.claseId == v)),
+                      onChanged: enviando || seleccionando ? null : (v) {
+                        if (v == null || v == clase.claseId) return;
+                        setModal(() {
+                          final habiaAdjunto = adjunto != null;
+                          clase = clases.firstWhere((c) => c.claseId == v);
+                          adjunto = null;
+                          seleccionFallida = false;
+                          error = habiaAdjunto
+                              ? 'Cambiaste de clase; vuelve a seleccionar el respaldo si corresponde.'
+                              : null;
+                        });
+                      },
                     ),
                   ),
                 ),
@@ -139,6 +166,18 @@ Future<bool> mostrarModalJustificarFalta(BuildContext context, JustificativosRep
                   keyboardType: TextInputType.multiline,
                   decoration: const InputDecoration(hintText: 'Explica brevemente la razón de tu ausencia...'),
                 ),
+                SelectorAdjuntoJustificativo(
+                  key: ValueKey(clase.claseId),
+                  adjunto: adjunto,
+                  ocupado: enviando,
+                  onCambiar: (a) => setModal(() {
+                    adjunto = a;
+                    seleccionFallida = false;
+                    error = null;
+                  }),
+                  onSeleccionando: (v) => setModal(() => seleccionando = v),
+                  onSeleccionFallida: (v) => setModal(() => seleccionFallida = v),
+                ),
                 if (error != null) ...[
                   const SizedBox(height: 10),
                   Text(
@@ -152,7 +191,7 @@ Future<bool> mostrarModalJustificarFalta(BuildContext context, JustificativosRep
                   height: 48,
                   child: FilledButton.icon(
                     style: NinasProTheme.brandButton,
-                    onPressed: enviando ? null : enviar,
+                    onPressed: enviando || seleccionando || seleccionFallida ? null : enviar,
                     icon: const Icon(Icons.send_rounded, size: 18),
                     label: const Text('Enviar Justificativo'),
                   ),
@@ -190,6 +229,7 @@ class MisJustificativosCard extends StatefulWidget {
 class _MisJustificativosCardState extends State<MisJustificativosCard> {
   List<JustificativoDetalle>? _lista;
   bool _error = false;
+  bool _cargando = true;
 
   @override
   void initState() {
@@ -198,13 +238,22 @@ class _MisJustificativosCardState extends State<MisJustificativosCard> {
   }
 
   Future<void> _cargar() async {
+    if (!_cargando || _error) {
+      setState(() {
+        _cargando = true;
+        _error = false;
+      });
+    }
     try {
       final lista = await widget.repository.justificativos();
       if (!mounted) return;
       setState(() => _lista = lista);
     } catch (_) {
       if (!mounted) return;
+      debugPrint('[RF8] No se pudo consultar justificativos_detalle.');
       setState(() => _error = true);
+    } finally {
+      if (mounted) setState(() => _cargando = false);
     }
   }
 
@@ -226,10 +275,23 @@ class _MisJustificativosCardState extends State<MisJustificativosCard> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Mis Justificativos', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+            Row(
+              children: [
+                const Expanded(
+                  child: Text('Mis Justificativos', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                ),
+                IconButton(
+                  tooltip: 'Actualizar justificativos',
+                  onPressed: _cargando ? null : _cargar,
+                  icon: const Icon(Icons.refresh),
+                ),
+              ],
+            ),
             const SizedBox(height: 10),
-            if (_error)
-              Text('No pudimos cargar tus justificativos.', style: TextStyle(fontSize: 12, color: secundario))
+            if (_cargando)
+              const LinearProgressIndicator()
+            else if (_error)
+              Text('No pudimos cargar tus justificativos. Presiona actualizar para reintentar.', style: TextStyle(fontSize: 12, color: secundario))
             else if (lista == null)
               const LinearProgressIndicator()
             else if (lista.isEmpty)
@@ -239,8 +301,17 @@ class _MisJustificativosCardState extends State<MisJustificativosCard> {
               )
             else
               for (final j in lista)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
+                Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.only(bottom: 12),
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: isDark ? NinasProColors.dark700 : NinasProColors.neutral50,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: isDark ? NinasProColors.dark600 : NinasProColors.neutral100,
+                    ),
+                  ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -255,6 +326,29 @@ class _MisJustificativosCardState extends State<MisJustificativosCard> {
                           EtiquetaEstadoJustificativo(estado: j.estado),
                         ],
                       ),
+                      const Divider(height: 24),
+                      const Text(
+                        'Mensaje de justificación',
+                        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        j.explicacion?.trim().isNotEmpty == true
+                            ? j.explicacion!
+                            : 'No hay un mensaje de justificación disponible.',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          color: Theme.of(context).colorScheme.onSurface,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      if (j.archivoAdjunto != null)
+                        BotonAbrirAdjuntoJustificativo(repository: widget.repository, ruta: j.archivoAdjunto!)
+                      else
+                        Text(
+                          j.tieneAdjunto ? 'Respaldo no disponible. Actualiza para reintentar.' : 'Sin respaldo adjunto.',
+                          style: TextStyle(fontSize: 12, color: secundario),
+                        ),
                       if (j.observacion != null)
                         Padding(
                           padding: const EdgeInsets.only(top: 4),

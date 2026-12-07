@@ -242,6 +242,7 @@ class _HubShellScreenState extends State<HubShellScreen> {
         voluntariado: widget.voluntariadoRepository,
         planificacion: widget.planificacionRepository,
         encuestas: widget.encuestasRepository,
+        reportes: widget.reportesRepository,
         accesos: _accesos,
       ),
       RolUsuario.tutora => TutoraMobileScreen(
