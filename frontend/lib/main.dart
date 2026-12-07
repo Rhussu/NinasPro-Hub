@@ -9,6 +9,7 @@ import 'repositories/alumnas_repository.dart';
 import 'repositories/catalogo_repository.dart';
 import 'repositories/clase_repository.dart';
 import 'repositories/evidencias_repository.dart';
+import 'repositories/encuestas_repository.dart' show EncuestasRepository, SupabaseEncuestasRepository;
 import 'repositories/justificativos_repository.dart';
 import 'repositories/planificacion_repository.dart';
 import 'repositories/portal_repository.dart';
@@ -52,6 +53,7 @@ Future<void> main() async {
     alertasRepository: SupabaseAlertasRepository(Supabase.instance.client),
     portalRepository: SupabasePortalRepository(Supabase.instance.client),
     planificacionRepository: SupabasePlanificacionRepository(Supabase.instance.client),
+    encuestasRepository: SupabaseEncuestasRepository(Supabase.instance.client),
   ));
 }
 
@@ -71,6 +73,7 @@ class NinasProApp extends StatefulWidget {
   final AlertasRepository? alertasRepository;
   final PortalRepository? portalRepository;
   final PlanificacionRepository? planificacionRepository;
+  final EncuestasRepository? encuestasRepository;
 
   /// Muestra la franja "BETA · datos de prueba" (ambiente QA de premain).
   final bool esBeta;
@@ -92,6 +95,7 @@ class NinasProApp extends StatefulWidget {
     this.alertasRepository,
     this.portalRepository,
     this.planificacionRepository,
+    this.encuestasRepository,
     this.esBeta = AppConfig.ambiente == 'beta',
   });
 
@@ -146,6 +150,7 @@ class _NinasProAppState extends State<NinasProApp> {
               alertasRepository: widget.alertasRepository,
               portalRepository: widget.portalRepository,
               planificacionRepository: widget.planificacionRepository,
+              encuestasRepository: widget.encuestasRepository,
             ),
           ),
         );

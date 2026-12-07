@@ -7,6 +7,7 @@ import '../../repositories/alertas_repository.dart';
 import '../../repositories/alumnas_repository.dart';
 import '../../repositories/catalogo_repository.dart';
 import '../../repositories/clase_repository.dart';
+import '../../repositories/encuestas_repository.dart' show EncuestasRepository;
 import '../../repositories/evidencias_repository.dart';
 import '../../repositories/justificativos_repository.dart';
 import '../../repositories/planificacion_repository.dart';
@@ -84,6 +85,9 @@ class HubShellScreen extends StatefulWidget {
   /// Editor de la planificación de las clases (RF-13)
   final PlanificacionRepository? planificacionRepository;
 
+  /// Encuesta mensual: la alumna la responde y Gestión ve los resultados (RF-21)
+  final EncuestasRepository? encuestasRepository;
+
   const HubShellScreen({
     super.key,
     required this.sesion,
@@ -102,6 +106,7 @@ class HubShellScreen extends StatefulWidget {
     this.alertasRepository,
     this.portalRepository,
     this.planificacionRepository,
+    this.encuestasRepository,
   });
 
   @override
@@ -236,6 +241,7 @@ class _HubShellScreenState extends State<HubShellScreen> {
         catalogo: widget.catalogoRepository,
         voluntariado: widget.voluntariadoRepository,
         planificacion: widget.planificacionRepository,
+        encuestas: widget.encuestasRepository,
         accesos: _accesos,
       ),
       RolUsuario.tutora => TutoraMobileScreen(
@@ -251,6 +257,7 @@ class _HubShellScreenState extends State<HubShellScreen> {
         final portal? => PortalAlumnaScreen(
           repository: portal,
           justificativos: widget.justificativosRepository,
+          encuestas: widget.encuestasRepository,
           accesos: _accesos,
         ),
         null => const Center(child: Text('Tu portal necesita la conexión con la base de datos.')),
