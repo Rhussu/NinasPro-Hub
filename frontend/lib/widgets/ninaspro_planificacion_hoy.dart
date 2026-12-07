@@ -14,10 +14,14 @@ String formatearFechaClase(DateTime fecha) {
 
 /// Planificación de la clase de hoy: número, fecha, tema y materiales.
 /// Se muestra dentro del banner de bienvenida de Alumna, Tutora y Gestión.
+/// Una clase suspendida lleva la etiqueta «Suspendida», el tema tachado y el motivo.
 class NinasProPlanificacionHoy extends StatelessWidget {
   final SesionClase sesion;
 
-  const NinasProPlanificacionHoy({super.key, required this.sesion});
+  /// La clase es hoy («Hoy toca»); si no, es la próxima («Tema»)
+  final bool esHoy;
+
+  const NinasProPlanificacionHoy({super.key, required this.sesion, this.esHoy = true});
 
   @override
   Widget build(BuildContext context) {
@@ -33,20 +37,54 @@ class NinasProPlanificacionHoy extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Clase ${sesion.numeroSesion} · ${formatearFechaClase(sesion.fecha)}',
-            style: const TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w800,
-              color: NinasProColors.brandPink,
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Clase ${sesion.numeroSesion} · ${formatearFechaClase(sesion.fecha)}',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    color: NinasProColors.brandPink,
+                  ),
+                ),
+              ),
+              if (sesion.suspendida)
+                Container(
+                  key: const Key('planificacion_hoy_suspendida'),
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: isDark ? NinasProColors.error900 : NinasProColors.error100,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    'Suspendida',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      color: isDark ? NinasProColors.error300 : NinasProColors.error700,
+                    ),
+                  ),
+                ),
+            ],
           ),
           const SizedBox(height: 4),
           Text(
-            'Hoy toca: ${sesion.tema}',
-            style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+            '${esHoy ? 'Hoy toca' : 'Tema'}: ${sesion.tema}',
+            style: TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w700,
+              decoration: sesion.suspendida ? TextDecoration.lineThrough : null,
+            ),
           ),
-          if (sesion.recursos.isNotEmpty) ...[
+          if (sesion.suspendida && (sesion.motivoSuspension?.trim().isNotEmpty ?? false)) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Motivo: ${sesion.motivoSuspension!.trim()}',
+              style: TextStyle(fontSize: 12, color: isDark ? NinasProColors.neutral300 : NinasProColors.neutral700),
+            ),
+          ],
+          if (sesion.recursos.isNotEmpty && !sesion.suspendida) ...[
             const SizedBox(height: 6),
             for (final recurso in sesion.recursos)
               Padding(

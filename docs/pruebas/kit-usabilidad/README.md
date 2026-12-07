@@ -19,8 +19,17 @@ Pauta del SRS §10.3 para medir **RNF-U-2**: al menos el 80 % de las tutoras de 
 
 Para RNF-U-2 se cronometran **T1 + T2** juntas, desde que la tutora toca «Ingresar».
 
+### Tareas de la iteración de diciembre (migración 26)
+| # | Perfil | Tarea que lee el moderador | Éxito | Tiempo máximo |
+|---|---|---|---|---|
+| T4 | P1 con el rol designado | «Hoy te toca registrar qué tutoras vinieron. Hazlo.» | Lista de tutoras guardada en la clase de hoy | 2 min |
+| T5 | P2 | «Revisa qué alumnas de tu sede siguen sin autorización de datos y a quién llamarías.» | Abre la lista y nombra a la apoderada de una alumna | 2 min |
+| T6 | P5 con un curso anterior | «Revisa cuánta asistencia tuviste en tu curso anterior.» | Dice el porcentaje final | 1 min |
+
+Los comentarios de las sesiones se consolidan en [`../feedback-usuarias.md`](../feedback-usuarias.md).
+
 ## Planilla de observación
-Completar `planilla-observacion.csv`, con una fila por participante y tarea:
+Completar `planilla-observacion.csv` (plantilla en esta carpeta), con una fila por participante y tarea:
 - `resultado`: `sin_ayuda`, `con_pista` o `no_completa`.
 - `segundos`.
 - `errores`.

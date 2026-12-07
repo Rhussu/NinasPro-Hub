@@ -33,3 +33,11 @@ assignees: ""
 - [ ] Frontend / UI: Vista de métricas de satisfacción con gráficos de distribución y comentarios anónimos desglosados por curso/mes.
 - [ ] Backend / Lógica: Query SQL analítica con funciones de agregación `AVG()` y desvinculación selectiva de campos identificatorios.
 - [ ] Pruebas mínimas: TC-22 (Verificación de entrega de datos agregados y disociados sin exposición de identidad de alumnas).
+
+---
+
+### 📝 Ajustes del MVP (2026-12-07)
+- Los resultados los ve **solo el Equipo de Gestión** de su sede, en *Ajustes → Gestión de la sede → Encuestas mensuales*. La Directiva y las tutoras no los ven.
+- Por curso y mes: respuestas, participación y, por pregunta, el promedio y la cantidad de alumnas que eligió cada valor. En el ritmo de la clase, donde lo ideal es el centro, se informa el % que lo sintió adecuado.
+- Los comentarios se muestran sin nombre, RUT, inscripción ni fecha, y en un orden que no sigue el de las respuestas.
+- **Escenario 3:** no se muestra el aviso de muestra reducida (menos de 5 respuestas); se quitó por decisión de diseño.

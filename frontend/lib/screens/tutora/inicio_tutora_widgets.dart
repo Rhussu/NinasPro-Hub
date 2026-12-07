@@ -163,9 +163,13 @@ class TarjetaPresentesClase extends StatelessWidget {
     return NinasProStatCard(
       title: 'Alumnas presentes',
       value: controller.tienePaseLista ? '${controller.presentesGuardadas}/$total' : '—/$total',
-      subtitle: controller.pendienteDeEnvio
-          ? 'Pendiente de envío'
-          : (controller.tienePaseLista ? 'Esta semana' : 'Sin pase de lista'),
+      subtitle: [
+        if (controller.sesionActual != null) 'Clase ${controller.sesionActual!.numeroSesion}',
+        if (controller.pendienteDeEnvio)
+          'Pendiente de envío'
+        else if (!controller.tienePaseLista)
+          'Sin pase de lista',
+      ].join(' · '),
       icon: Icons.fact_check_rounded,
       accentColor: NinasProColors.primary700,
       onTap: onTap,
@@ -173,12 +177,28 @@ class TarjetaPresentesClase extends StatelessWidget {
   }
 }
 
-/// Banner de bienvenida con la mascota, el nombre de la tutora y la planificación de la clase de hoy.
+/// Clase que anuncia el banner de inicio: la de hoy o, desde el día siguiente, la próxima,
+/// aunque esté suspendida (se muestra como tal). Si el curso ya terminó, la última.
+/// Solo es lo que se anuncia: el pase de lista, las fotos y los ejercicios siguen en
+/// [ClaseSesionController.sesionActual] hasta que llegue la clase siguiente.
+SesionClase? claseDelBanner(List<SesionClase> sesiones, DateTime hoy) {
+  final dia = DateTime(hoy.year, hoy.month, hoy.day);
+  final ordenadas = List.of(sesiones)..sort((a, b) => a.fecha.compareTo(b.fecha));
+  return ordenadas.where((s) => !DateTime(s.fecha.year, s.fecha.month, s.fecha.day).isBefore(dia)).firstOrNull ??
+      ordenadas.lastOrNull;
+}
+
+bool _mismoDia(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
+
+/// Banner de bienvenida con la mascota, el nombre de la tutora y la planificación de la próxima clase.
 class BannerBienvenidaTutora extends StatelessWidget {
   final String? nombre;
 
-  /// Clase de hoy según la planificación del curso
+  /// Clase que se anuncia (ver [claseDelBanner])
   final SesionClase? sesion;
+
+  /// Fecha de hoy, para decir «Hoy toca» solo el día de la clase
+  final DateTime? hoy;
   final String? cursoNombre;
   final String? sedeNombre;
 
@@ -186,9 +206,12 @@ class BannerBienvenidaTutora extends StatelessWidget {
     super.key,
     required this.nombre,
     required this.sesion,
+    this.hoy,
     this.cursoNombre,
     this.sedeNombre,
   });
+
+  bool _esHoy(DateTime fecha) => _mismoDia(fecha, hoy ?? DateTime.now());
 
   @override
   Widget build(BuildContext context) {
@@ -241,7 +264,7 @@ class BannerBienvenidaTutora extends StatelessWidget {
           ),
           if (sesion != null) ...[
             const SizedBox(height: 12),
-            NinasProPlanificacionHoy(sesion: sesion),
+            NinasProPlanificacionHoy(sesion: sesion, esHoy: _esHoy(sesion.fecha)),
           ],
         ],
       ),

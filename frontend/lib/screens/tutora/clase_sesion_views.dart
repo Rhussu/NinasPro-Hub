@@ -820,15 +820,76 @@ class EjerciciosClaseView extends StatefulWidget {
 class _EjerciciosClaseViewState extends State<EjerciciosClaseView> {
   bool _guardando = false;
 
+  /// Lo último guardado (o lo que había al abrir): al salir sin guardar se vuelve a esto
+  Map<String, ParticipacionClase> _guardadas = const {};
+
+  /// Clase a la que corresponde [_guardadas]; null si se tomó mientras cargaba
+  String? _sesionRecordada;
+
   ClaseSesionController get controller => widget.controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _recordarGuardadas();
+  }
+
+  void _recordarGuardadas() {
+    _guardadas = {for (final r in controller.alumnasPresentes) r.id: controller.participacionDe(r)};
+    _sesionRecordada = controller.cargando ? null : controller.sesionId;
+  }
+
+  /// Algún contador o interruptor distinto de lo guardado
+  bool get _hayCambios => controller.alumnasPresentes.any((r) {
+    final actual = controller.participacionDe(r);
+    final guardada = _guardadas[r.id];
+    return guardada == null
+        ? actual.ejerciciosResueltos != 0 || actual.participacionActiva
+        : actual.ejerciciosResueltos != guardada.ejerciciosResueltos ||
+              actual.participacionActiva != guardada.participacionActiva;
+  });
 
   Future<void> _guardar() async {
     final messenger = ScaffoldMessenger.of(context);
     setState(() => _guardando = true);
     final resultado = await controller.guardarParticipacion();
     if (!mounted) return;
-    setState(() => _guardando = false);
+    setState(() {
+      _guardando = false;
+      // Pendiente de envío también cuenta: quedó guardado en el dispositivo
+      if (!resultado.rechazado) _recordarGuardadas();
+    });
     mostrarResultadoGuardado(messenger, resultado, exito: '✅ Ejercicios y participación guardados.');
+  }
+
+  /// Salir sin guardar: «No» se queda en la pantalla; «Sí» vuelve a lo guardado y sale
+  Future<void> _confirmarSalida() async {
+    final descartar = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('¿Descartar los cambios?'),
+        content: const Text('Modificaste ejercicios o participación sin guardar. Si sales, se pierden.'),
+        actions: [
+          TextButton(
+            key: const Key('ejercicios_seguir_editando'),
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('No, seguir aquí'),
+          ),
+          FilledButton(
+            key: const Key('ejercicios_descartar'),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Sí, descartar'),
+          ),
+        ],
+      ),
+    );
+    if (descartar != true || !mounted) return;
+    for (final r in controller.alumnasPresentes) {
+      controller.actualizarParticipacion(
+        _guardadas[r.id] ?? controller.participacionDe(r).copyWith(ejerciciosResueltos: 0, participacionActiva: false),
+      );
+    }
+    Navigator.of(context).pop();
   }
 
   @override
@@ -841,6 +902,9 @@ class _EjerciciosClaseViewState extends State<EjerciciosClaseView> {
         if (controller.cargando) {
           return const Center(child: CircularProgressIndicator());
         }
+
+        // Recién cargada (o cambió de clase): lo que hay es lo guardado
+        if (_sesionRecordada != controller.sesionId) _recordarGuardadas();
 
         final alumnasPresentes = controller.alumnasPresentes;
 
@@ -858,14 +922,20 @@ class _EjerciciosClaseViewState extends State<EjerciciosClaseView> {
           );
         }
 
-        return Column(
-          children: [
-            Expanded(child: _buildLista(isDark, alumnasPresentes)),
-            BarraGuardarAsistencia(
-              label: 'Guardar Ejercicios y Participación',
-              onGuardar: _guardando ? null : _guardar,
-            ),
-          ],
+        return PopScope(
+          canPop: !_hayCambios,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop) _confirmarSalida();
+          },
+          child: Column(
+            children: [
+              Expanded(child: _buildLista(isDark, alumnasPresentes)),
+              BarraGuardarAsistencia(
+                label: 'Guardar Ejercicios y Participación',
+                onGuardar: _guardando ? null : _guardar,
+              ),
+            ],
+          ),
         );
       },
     );

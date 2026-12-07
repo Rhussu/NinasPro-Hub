@@ -24,6 +24,8 @@ const rolesDemo = [
     nombre: 'Foto y Asistencia',
     colorHex: '#1D5CA5',
     esRequerido: true,
+    // Como en el seed: quien lo tiene en la clase pasa la lista de tutoras (RF-24)
+    pasaListaTutoras: true,
   ),
   RolTarea(id: 'rol-kahoot', codigo: 'preparar_kahoot', nombre: 'Preparar el Kahoot', colorHex: '#E28F12'),
   RolTarea(id: 'rol-antiguo', codigo: 'tutora_lider', nombre: 'Tutora líder', activo: false),
@@ -97,6 +99,7 @@ class FakeRolesRepository implements RolesRepository {
       descripcion: rol.descripcion,
       colorHex: rol.colorHex,
       esRequerido: rol.esRequerido,
+      pasaListaTutoras: rol.pasaListaTutoras,
     );
     catalogo.add(nuevo);
     return Resultado.ok(nuevo);
