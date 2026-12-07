@@ -7,6 +7,8 @@ name: CD - Deploy Supabase
 # cuenta inicial, directiva@ninaspro.cl, con la clave BETA_CLAVE_CUENTAS. No borra nada.
 # Con cargar_datos_prueba=true agrega los datos ficticios de supabase/beta/datos_prueba.sh
 # (los mismos de seed.sql, con esa clave). Solo se cargan una vez.
+# Con cargar_casos_prueba=true ejecuta, en orden, los archivos de supabase/beta/casos/
+# (casos de prueba agregados después; cada archivo se puede ejecutar más de una vez).
 
 on:
   push:
@@ -24,6 +26,10 @@ on:
         default: false
       cargar_datos_prueba:
         description: 'Solo beta: cargar una vez los datos ficticios de prueba (sedes, cursos, staff, alumnas, clases)'
+        type: boolean
+        default: false
+      cargar_casos_prueba:
+        description: 'Solo beta: ejecutar los casos de prueba de supabase/beta/casos/ (no duplica datos)'
         type: boolean
         default: false
 
@@ -88,6 +94,17 @@ jobs:
           [ -n "$CLAVE" ] || { echo "❌ Falta el secreto BETA_CLAVE_CUENTAS"; exit 1; }
           bash supabase/beta/datos_prueba.sh > "$RUNNER_TEMP/datos_prueba.sql"
           supabase db query --remote --yes -f "$RUNNER_TEMP/datos_prueba.sql"
+
+      - name: Cargar los casos de prueba en la beta
+        if: github.ref_name == 'premain' && inputs.cargar_casos_prueba
+        run: |
+          shopt -s nullglob
+          casos=(supabase/beta/casos/*.sql)
+          [ ${#casos[@]} -gt 0 ] || { echo "No hay casos en supabase/beta/casos/"; exit 0; }
+          for f in "${casos[@]}"; do
+            echo "▶ $f"
+            supabase db query --remote --yes -f "$f"
+          done
 
       - name: Deploy Edge Functions (si existen)
         run: |
