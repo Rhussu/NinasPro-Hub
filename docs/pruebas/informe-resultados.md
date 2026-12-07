@@ -1,10 +1,10 @@
 # Informe de resultados de pruebas · NiñasPro Hub
 
-> Generado por `frontend/tool/generar_informe.dart` el 2026-11-17 01:33 UTC a partir de `docs/pruebas/resultados/`. No editar a mano: corregir los catálogos (`rnf.json`, `casos.json`, `defectos.md`) y volver a generar.
+> Generado por `frontend/tool/generar_informe.dart` el 2026-12-07 19:39 UTC a partir de `docs/pruebas/resultados/`. No editar a mano: corregir los catálogos (`rnf.json`, `casos.json`, `defectos.md`) y volver a generar.
 
 ## Resumen
 
-- **Pruebas ejecutadas:** 880 pasan · 0 fallan.
+- **Pruebas ejecutadas:** 991 pasan · 0 fallan.
 - **RNF críticos:** 5 de 8 cumplen.
 - **Defectos:** 7 registrados, 2 abiertos.
 - **Conclusión:** El MVP todavía no cumple la DoD (§10, punto 3): faltan RNF-S-3 (parcial), RNF-U-2 (no medido), COSTO-0 (no medido). Ningún RNF crítico medido falla: lo que falta es medir o archivar evidencia.
@@ -15,9 +15,9 @@
 |---|---|---|---|---|---|---|
 | Unitaria | flutter test | 35 | 0 | Reglas puras: RUT módulo 11, planilla CSV/XLSX, cola sin conexión, nombres | local | `resultados/local/flutter-test.json` |
 | Integración (HTTP simulado) | flutter test | 128 | 0 | Repositorios Supabase contra un cliente HTTP simulado: RPC, filtros, errores 403 | local | `resultados/local/flutter-test.json` |
-| Widget / UI | flutter test | 135 | 0 | Pantallas de cada rol con repositorios falsos | local | `resultados/local/flutter-test.json` |
+| Widget / UI | flutter test | 178 | 0 | Pantallas de cada rol con repositorios falsos | local | `resultados/local/flutter-test.json` |
 | Dominio | flutter test | 13 | 0 | Responsivo 360–1920 px y áreas táctiles de 44 px (RNF-U-1, U-3) | local | `resultados/local/flutter-test.json` |
-| Integración (base de datos) | pgTAP (supabase test db) | 547 | 0 | 18 archivos: esquema, RLS por rol, reglas de clase, auditoría, alertas | local | `resultados/local/pgtap.txt` |
+| Integración (base de datos) | pgTAP (supabase test db) | 615 | 0 | 21 archivos: esquema, RLS por rol, reglas de clase, auditoría, alertas | local | `resultados/local/pgtap.txt` |
 | Extremo a extremo | flutter drive + Chrome headless | 3 | 0 | Tutora pasa lista · Alumna ve solo su portal · Directiva sin MFA queda bloqueada | local | `resultados/local/e2e.txt` |
 | Seguridad (acceso cruzado) | k6 sobre PostgREST/RPC | 19 | 0 | Intentos con JWT de otra sede, otra alumna, anónimo y Directiva sin MFA | beta | `resultados/beta/acceso-cruzado.json` |
 | Carga | k6 · 30 VUs · netem | 15460 | 0 | Comprobaciones HTTP durante la carga del sábado (TC-27); no se suman al total de pruebas | beta | `resultados/beta/k6-carga.json` |
@@ -28,10 +28,10 @@
 |---|---|---|---|---|
 | **RNF-R-1** Tiempo de respuesta | p95 ≤ 1.500 ms al guardar asistencia o cargar los datos de la sesión | k6 con 30 tutoras concurrentes durante 10 min, con las mismas llamadas REST/RPC que hace la app (instancias → sesiones → lista_asistencia_clase → guardar_asistencia_clase) y latencia de red simulada con tc netem (100 ms ± 20 ms). Se mide el p95 por operación. `SUPABASE_URL=… SUPABASE_ANON_KEY=… CLAVE=… bash pruebas-rnf/k6/correr.sh docs/pruebas/resultados/<ambiente>/k6-carga.json` | p95 cargar sesión 275 ms · guardar asistencia 182 ms _(beta)_ | **Cumple** |
 | **RNF-R-2** Throughput sostenido | ≥ 15 solicitudes por segundo sostenidas con 30 usuarias concurrentes durante 10 min, sin errores | La misma corrida de k6 de RNF-R-1: tasa media de solicitudes HTTP (http_reqs) y tasa de errores (http_req_failed < 1 %). `Ver RNF-R-1 (misma corrida)` | 25,3 req/s · 15492 solicitudes · 0,0 % de errores _(beta)_ | **Cumple** |
-| **RNF-S-2** Mínimo privilegio (RBAC por rol y sede) | Ninguna cuenta accede a registros de otra sede u otra alumna; el intento se rechaza | 1) 547 pruebas pgTAP de RLS y reglas por rol (supabase test db). 2) Prueba de acceso cruzado sobre la API real: con JWT de tutora, Gestión, alumna, anónimo y Directiva sin MFA se piden IDs legítimos de otra sede u otra alumna (19 intentos). `SUPABASE_URL=… SUPABASE_ANON_KEY=… CLAVE=… k6 run pruebas-rnf/seguridad/acceso_cruzado.js` | 19/19 intentos denegados _(beta)_ | **Cumple** |
+| **RNF-S-2** Mínimo privilegio (RBAC por rol y sede) | Ninguna cuenta accede a registros de otra sede u otra alumna; el intento se rechaza | 1) 615 pruebas pgTAP de RLS y reglas por rol (supabase test db). 2) Prueba de acceso cruzado sobre la API real: con JWT de tutora, Gestión, alumna, anónimo y Directiva sin MFA se piden IDs legítimos de otra sede u otra alumna (19 intentos). `SUPABASE_URL=… SUPABASE_ANON_KEY=… CLAVE=… k6 run pruebas-rnf/seguridad/acceso_cruzado.js` | 19/19 intentos denegados _(beta)_ | **Cumple** |
 | **RNF-S-3** Protección de datos en tránsito y en reposo | TLS 1.2+ obligatorio en tránsito (TLS 1.0 y 1.1 rechazados) y AES-256 en reposo | Handshake con openssl por versión de TLS contra GitHub Pages y el host de Supabase (el cliente puede negociar TLS 1.0, así que un rechazo es del servidor). El cifrado en reposo no se mide desde afuera: se verifica en la documentación de seguridad del proveedor y se adjunta la evidencia. `bash pruebas-rnf/seguridad/tls.sh rhussu.github.io <proyecto>.supabase.co` | Rhussu.github.io: TLS 1.0 rechazado, 1.1 rechazado, 1.2 aceptado, 1.3 aceptado · cxsvdknvwvfoemzwqtdy.supabase.co: TLS 1.0 rechazado, 1.1 rechazado, 1.2 aceptado, 1.3 aceptado _(beta)_<br>Falta archivar la evidencia del proveedor sobre AES-256 en reposo (documentación de seguridad de Supabase) en docs/pruebas/evidencias/. | **Parcial** |
 | **RNF-U-2** Tarea principal sin ayuda | ≥ 80 % de las tutoras de prueba (mínimo 4) registran asistencia y foto sin ayuda técnica en ≤ 3 min | Prueba de usabilidad presencial del §10.3 del SRS: moderador y observador, guion de tareas, planilla de observación y SUS, con tutoras que no participaron en el desarrollo y datos ficticioscos en la beta (docs/pruebas/kit-usabilidad/). `Manual: docs/pruebas/kit-usabilidad/` | Sin sesiones de usabilidad todavía _(local)_<br>Proxy E2E (no reemplaza la prueba con personas): tarea completa de la tutora en 8633 ms | **No medido** |
-| **RNF-M-1** Cobertura de pruebas en reglas críticas | ≥ 80 % de cobertura de líneas en las reglas de negocio críticas (asistencia, autorizaciones, cálculo de porcentajes) | flutter test --coverage + lcov; tool/cobertura.sh filtra los 10 archivos de Dart con reglas críticas y genera el HTML con genhtml. Las reglas que viven en la base (porcentajes, meta 80/70 %, recuperación por ejercicios, alertas) se cubren con pgTAP: lcov no mide SQL. `cd frontend && flutter test --coverage && bash tool/cobertura.sh` | 96,6 % en reglas críticas · 92,8 % global (lcov) _(local)_ | **Cumple** |
+| **RNF-M-1** Cobertura de pruebas en reglas críticas | ≥ 80 % de cobertura de líneas en las reglas de negocio críticas (asistencia, autorizaciones, cálculo de porcentajes) | flutter test --coverage + lcov; tool/cobertura.sh filtra los 10 archivos de Dart con reglas críticas y genera el HTML con genhtml. Las reglas que viven en la base (porcentajes, meta 80/70 %, recuperación por ejercicios, alertas) se cubren con pgTAP: lcov no mide SQL. `cd frontend && flutter test --coverage && bash tool/cobertura.sh` | 96,7 % en reglas críticas · 92,3 % global (lcov) _(local)_ | **Cumple** |
 | **RNF-P-3** Tiempo de despliegue y de rollback | Despliegue automatizado ≤ 10 min y rollback ≤ 5 min | Se hace un commit a premain y luego su git revert. Por cada commit se mide, con gh run list, desde que se crea la primera ejecución de cd-frontend.yml hasta que termina la primera ejecución exitosa: el tiempo real hasta que la versión queda publicada, contando reintentos. `bash pruebas-rnf/p3_tiempos.sh premain cd-frontend.yml` | despliegue 5.97 min · rollback 2.87 min _(beta)_ | **Cumple** |
 | **COSTO-0** Restricción de costo | $0 USD/mes (capas gratuitas de GitHub y Supabase) | Revisión mensual de Billing en GitHub (Actions y Pages) y en Supabase (plan Free y uso de la organización). Se archivan capturas con fecha en docs/pruebas/evidencias/. `Manual` | Sin captura de billing archivada | **No medido** |
 
@@ -136,7 +136,7 @@
 | RNF-S-2 Mínimo privilegio (RBAC por rol y sede) | Sí | Ninguna cuenta accede a registros de otra sede u otra alumna; el intento se rechaza | 19/19 intentos denegados | Cumple | TC-02, TC-17, TC-32 |
 | RNF-S-3 Protección de datos en tránsito y en reposo | Sí | TLS 1.2+ obligatorio en tránsito (TLS 1.0 y 1.1 rechazados) y AES-256 en reposo | Rhussu.github.io: TLS 1.0 rechazado, 1.1 rechazado, 1.2 aceptado, 1.3 aceptado · cxsvdknvwvfoemzwqtdy.supabase.co: TLS 1.0 rechazado, 1.1 rechazado, 1.2 aceptado, 1.3 aceptado | Parcial | TC-33 |
 | RNF-U-2 Tarea principal sin ayuda | Sí | ≥ 80 % de las tutoras de prueba (mínimo 4) registran asistencia y foto sin ayuda técnica en ≤ 3 min | Sin sesiones de usabilidad todavía | No medido | TC-36 |
-| RNF-M-1 Cobertura de pruebas en reglas críticas | Sí | ≥ 80 % de cobertura de líneas en las reglas de negocio críticas (asistencia, autorizaciones, cálculo de porcentajes) | 96,6 % en reglas críticas · 92,8 % global (lcov) | Cumple | TC-39 |
+| RNF-M-1 Cobertura de pruebas en reglas críticas | Sí | ≥ 80 % de cobertura de líneas en las reglas de negocio críticas (asistencia, autorizaciones, cálculo de porcentajes) | 96,7 % en reglas críticas · 92,3 % global (lcov) | Cumple | TC-39 |
 | RNF-P-3 Tiempo de despliegue y de rollback | Sí | Despliegue automatizado ≤ 10 min y rollback ≤ 5 min | despliegue 5.97 min · rollback 2.87 min | Cumple | TC-42 |
 | COSTO-0 Restricción de costo | Sí | $0 USD/mes (capas gratuitas de GitHub y Supabase) | Sin captura de billing archivada | No medido |  |
 | RNF-R-3 Volumen de datos | No | ≥ 1 GB anual de fotos y ≥ 5.000 registros de asistencia | No ejecutado | No medido | TC-28 |
@@ -161,15 +161,15 @@ Herramienta: `flutter test --coverage + lcov`. Reporte navegable: [`cobertura/`]
 | Archivo | Líneas | Cubiertas | Cobertura |
 |---|---|---|---|
 | `lib/data/offline/cola_sincronizacion.dart` | 109 | 107 | 98,2 % |
-| `lib/repositories/alumnas_repository.dart` | 325 | 311 | 95,7 % |
+| `lib/repositories/justificativos_repository.dart` | 69 | 69 | 100,0 % |
 | `lib/utils/calendario.dart` | 15 | 15 | 100,0 % |
 | `lib/repositories/clase_repository.dart` | 218 | 204 | 93,6 % |
-| `lib/repositories/justificativos_repository.dart` | 69 | 69 | 100,0 % |
-| `lib/utils/exportacion.dart` | 17 | 17 | 100,0 % |
 | `lib/utils/rut.dart` | 24 | 24 | 100,0 % |
-| `lib/utils/planilla.dart` | 117 | 112 | 95,7 % |
+| `lib/screens/tutora/clase_sesion_controller.dart` | 122 | 120 | 98,4 % |
+| `lib/repositories/alumnas_repository.dart` | 325 | 311 | 95,7 % |
 | `lib/repositories/portal_repository.dart` | 89 | 89 | 100,0 % |
-| `lib/screens/tutora/clase_sesion_controller.dart` | 122 | 119 | 97,5 % |
+| `lib/utils/exportacion.dart` | 17 | 17 | 100,0 % |
+| `lib/utils/planilla.dart` | 117 | 112 | 95,7 % |
 
 ## Defectos
 
@@ -199,7 +199,7 @@ Herramienta: `flutter test --coverage + lcov`. Reporte navegable: [`cobertura/`]
 | TC-10 | E | RF-24 | R-1, D-2 | Asistencia de 8 tutoras con 3 ausentes: 5/3 con autora y hora | clase_repository_test (TC-10) · pgTAP 15 · hub_screens_test (Gestión) | Pasa — Cubierto a nivel de integración y de widgets; no hay E2E propia |
 | TC-11 | I/S | RF-8 | S-2, S-5 | Justificativo: estado, visibilidad restringida y sin diagnóstico | pgTAP 14_justificativos_evidencias · justificativos_evidencias_test · acceso_cruzado S2-07, S2-13 | Pasa |
 | TC-12 | E | RF-9 | R-3, S-5 | Foto ligada a la clase, reducida, pendiente tras 48 h y advertencia por falta de autorización | justificativos_evidencias_test (compresión < 1,5 MB, pendientes) · pgTAP 14 · hub_screens_test (fotos) | Pasa — Sin E2E de subida real de la foto |
-| TC-13 | I | RF-20 | — | Participación solo de presentes; sin Kahoot es «no aplica», no cero | pgTAP 13_podio_segun_presentes, 11 · clase_repository_test | Pasa |
+| TC-13 | I | RF-20 | — | Participación solo de presentes; sin Kahoot es «no aplica», no cero | pgTAP 13_podio_segun_presentes, 11 · clase_repository_test · hub_screens_test (salir sin guardar pide descartar) | Pasa |
 | TC-14 | I | RF-11 | C-2, S-4 | Exportación CSV/XLSX con filtros, versión disociada y descarga registrada | directorio_screens_test (US-21, US-22) · reportes_portal_alertas_test · pgTAP 16 | Pasa |
 | TC-15 | M | RF-11 | C-2 | Tildes, ñ y RUT íntegros en Excel y Google Sheets | planilla_test (UTF-8 con BOM) · voluntariado_roles_repository_test (CSV/XLSX) | Parcial — Falta abrir los archivos en Excel y Sheets |
 | TC-16 | I/S | RF-12 | S-4 | Auditoría: valor anterior, autora, fecha, inmutabilidad y accesos denegados | pgTAP 12_auditoria, 06 · directorio_screens_test (auditoría) | Pasa |
@@ -208,9 +208,9 @@ Herramienta: `flutter test --coverage + lcov`. Reporte navegable: [`cobertura/`]
 | TC-19 | I/E | RF-6 | S-3, S-5 | Justificativo redactado por la alumna en su portal | pgTAP 14 · justificativos_evidencias_test · hub_screens_test (portal) | Pasa |
 | TC-20 | I/E | RF-7 | S-2, S-4 | Bandeja de resolución de justificativos | pgTAP 14 · justificativos_evidencias_test (403 a la tutora) · hub_screens_test (Gestión) | Pasa |
 | TC-21 | I/E | RF-16 | M-1, S-2 | Alerta automática con 3 inasistencias seguidas | pgTAP 16, 17_justificada_cuenta_ausente · reportes_portal_alertas_test | Pasa |
-| TC-22 | I/E | RF-21 | S-5, U-1 | Encuestas de percepción | — | No aplica — Encuestas fuera del alcance de esta entrega |
+| TC-22 | I/E | RF-21 | S-5, U-1 | Encuesta mensual: se abre el 25 por 14 días, una respuesta por alumna y mes; si falta una escala sube a ella y salir sin enviar pide confirmación; Gestión de la sede ve promedios, participación y comentarios sin identidad | pgTAP 21_encuestas_mensuales · encuesta_mensual_test | Pasa — Solo Gestión ve los resultados, sin aviso de muestra reducida (ajustes del MVP en US-41 y US-42) |
 | TC-23 | I/E | RF-25 | S-2, U-3 | Roles y tareas semanales de las tutoras | pgTAP 03, 15 · voluntariado_roles_repository_test · voluntariado_roles_screens_test | Pasa |
-| TC-24 | I/E | RF-10 | R-1, U-3 | Dashboard por sede | directorio_screens_test (dashboard, gráfico) · pgTAP 16 | Pasa |
+| TC-24 | I/E | RF-10 | R-1, U-3 | Dashboard por sede y por curso: gráfico nacional, por sede y por curso, filtro Activos / Inactivos / Todos y detalle de cada curso | directorio_screens_test (dashboard, gráfico) · dashboard_curso_test · pgTAP 16, 20_dashboard_curso | Pasa |
 | TC-25 | I/E | RF-15 | S-2, S-5 | Reporte agregado para patrocinantes sin nombre ni RUT | directorio_screens_test (exportación disociada) · pgTAP 16 | Pasa |
 | TC-26 | I/E | RF-18 | S-2, S-5 | Foro de consultas | — | No aplica — RF-18 (Could) no implementado |
 | TC-27 | C | — | R-1, R-2, P-2 | Carga con 30 usuarias por 10 min: p95 ≤ 1,5 s, ≥ 15 req/s, RAM < 512 MB | k6 carga_sesion.js · resultados/<ambiente>/k6-carga.json | Pasa — Beta: p95 de 275 y 182 ms, 25,3 req/s, 0 % de errores |
@@ -228,3 +228,4 @@ Herramienta: `flutter test --coverage + lcov`. Reporte navegable: [`cobertura/`]
 | TC-40 | CI | — | M-2 | flutter analyze con 0 errores en cada PR | ci-flutter.yml · resultados/<ambiente>/analyze.txt | Pasa |
 | TC-41 | I | — | M-3 | Error provocado y registrado con marca de tiempo | — | Falla — DEF-03: no hay captura de errores no controlados en el frontend |
 | TC-42 | CI/M | — | P-1, P-3 | Despliegue ≤ 10 min y rollback ≤ 5 min | p3_tiempos.sh · resultados/beta/p3.json y p3-intento-1.json | Pasa — El intento 1 falló el rollback (10,98 min); tras el arreglo, el intento 2 dio 3,63 y 2,87 min. P-1 (máquina limpia) sigue pendiente |
+| TC-43 | I/E | RF-13 | S-2, S-4 | Planificación de cada clase: la tutora y Gestión editan solo los cursos de su sede, con enlaces https; un borrador no se ve en el portal de la alumna y cada cambio queda auditado | pgTAP 19_planificacion_editor · planificacion_test · banner_cronograma_test (próxima clase en el inicio) | Pasa — RF-13 era Won't en el SRS y se implementó en esta entrega; caso agregado al catálogo TC-01 a TC-42 |

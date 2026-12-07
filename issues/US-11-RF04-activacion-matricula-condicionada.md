@@ -38,3 +38,4 @@ assignees: ""
 
 ### 📝 Ajustes del MVP
 - Como las autorizaciones son de la Directiva (US-10), la alerta de consentimiento pendiente se muestra en su nómina y no en el panel de Gestión (decidido el 2026-11-16).
+- (2026-12-06, migración 26) Se vuelve al SRS (RF-4 E1): la alumna con la autorización pendiente tras 2 sesiones también aparece en la lista de **Gestión de su sede** (`consentimientos_pendientes()`), con el contacto de la apoderada. La Directiva sigue registrando las autorizaciones. Las sesiones se cuentan con la fecha de Chile (DEF-08). Pruebas: pgTAP 22 y `pendientes_historial_designada_test.dart`.

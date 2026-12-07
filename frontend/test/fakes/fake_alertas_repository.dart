@@ -9,11 +9,18 @@ class FakeAlertasRepository implements AlertasRepository {
   /// Quién registra el contacto
   final String nombreGestion;
 
+  /// Preinscritas sin consentimiento tras 2 sesiones (RF-4 E1); vacía por defecto
+  final List<ConsentimientoPendiente> consentimientos;
+
   /// Si es true, falla la conexión al leer
   bool sinConexion = false;
 
-  FakeAlertasRepository({List<AlertaDesercionDetalle>? lista, this.nombreGestion = 'Camila Sepúlveda Rivas'})
-    : lista = lista ?? [alertaDemo()];
+  FakeAlertasRepository({
+    List<AlertaDesercionDetalle>? lista,
+    List<ConsentimientoPendiente>? consentimientos,
+    this.nombreGestion = 'Camila Sepúlveda Rivas',
+  }) : lista = lista ?? [alertaDemo()],
+       consentimientos = consentimientos ?? [];
 
   AlertaDesercionDetalle porId(String id) => lista.firstWhere((a) => a.id == id);
 
@@ -55,6 +62,33 @@ class FakeAlertasRepository implements AlertasRepository {
     );
     return const Resultado.ok();
   }
+
+  @override
+  Future<List<ConsentimientoPendiente>> consentimientosPendientes() async {
+    if (sinConexion) throw Exception('sin conexión');
+    return [...consentimientos]..sort((a, b) => b.sesionesTranscurridas.compareTo(a.sesionesTranscurridas));
+  }
+
+  static ConsentimientoPendiente consentimientoDemo({
+    String alumnaNombre = 'Josefa Pérez Rojas',
+    int sesiones = 3,
+    String tratamientoDatos = 'pendiente',
+  }) => ConsentimientoPendiente(
+    inscripcionId: 'insc-${alumnaNombre.hashCode}',
+    alumnaId: 'alumna-${alumnaNombre.hashCode}',
+    alumnaNombre: alumnaNombre,
+    instanciaId: 'inst-pcb',
+    sedeId: 'sede-beauchef',
+    sedeNombre: 'Sede Beauchef',
+    cursoCodigo: 'PCB',
+    cursoNombre: 'Programación Competitiva Básica (Python)',
+    fechaInscripcion: DateTime(2026, 11, 14),
+    sesionesTranscurridas: sesiones,
+    tratamientoDatos: tratamientoDatos,
+    apoderadoNombre: 'Rodrigo Pérez Lillo',
+    apoderadoTelefono: '+56 9 5555 0101',
+    apoderadoCorreo: 'rodrigo.perez@correo.cl',
+  );
 
   static AlertaDesercionDetalle alertaDemo({
     String id = 'alerta-1',

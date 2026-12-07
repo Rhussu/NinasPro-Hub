@@ -29,6 +29,9 @@ class FakePortalRepository implements PortalRepository {
     AsistenciaPortal? asistencia,
     int ejercicios = 30,
     bool conCurso = true,
+    String inscripcionEstado = 'activa',
+    bool soloLectura = false,
+    List<CursoPortal> historial = const [],
   }) {
     final h = hoy ?? DateTime.now();
     final dia = DateTime(h.year, h.month, h.day);
@@ -79,7 +82,7 @@ class FakePortalRepository implements PortalRepository {
       rut: '22.341.890-2',
       apoderadoNombre: 'Marcela Morales Gómez',
       apoderadoTelefono: '+56 9 8765 4321',
-      inscripcionEstado: conCurso ? 'activa' : null,
+      inscripcionEstado: conCurso ? inscripcionEstado : null,
       curso: conCurso ? curso : null,
       sesiones: conCurso ? sesiones : const [],
       asistencias: conCurso
@@ -106,6 +109,57 @@ class FakePortalRepository implements PortalRepository {
       podiosPrimero: 1,
       podiosTercero: 2,
       hoy: dia,
+      soloLectura: soloLectura,
+      historial: historial,
+    );
+  }
+
+  /// Un curso del historial (RF-14 A4): Desarrollo Web del período anterior,
+  /// 4 clases (presente, presente, ausente, presente), 12 ejercicios y un 2° lugar
+  static CursoPortal cursoAnteriorDemo() {
+    const curso = Curso(
+      id: 'inst-web-anterior',
+      codigo: 'WEB',
+      nombre: 'Desarrollo Web Inicial',
+      sedeId: '',
+      sedeNombre: 'Sede Beauchef',
+      anio: 2025,
+      semestre: 2,
+      totalSesiones: 4,
+    );
+    return CursoPortal(
+      inscripcionId: 'insc-web-anterior',
+      inscripcionEstado: 'egresada',
+      curso: curso,
+      sesiones: [
+        for (var n = 1; n <= 4; n++)
+          SesionClase(
+            id: 'web-$n',
+            cursoId: curso.id,
+            numeroSesion: n,
+            fecha: DateTime(2025, 9, 6 + 7 * (n - 1)),
+            tema: 'Clase web $n',
+            estado: 'realizada',
+          ),
+      ],
+      asistencias: const {
+        'web-1': EstadoAsistencia.presente,
+        'web-2': EstadoAsistencia.presente,
+        'web-3': EstadoAsistencia.ausente,
+        'web-4': EstadoAsistencia.presente,
+      },
+      asistencia: const AsistenciaPortal(
+        realizadas: 4,
+        presentes: 3,
+        asistidas: 3,
+        porcentaje: 75,
+        umbral: 80,
+        totalClases: 4,
+        restantes: 0,
+        clasesNecesarias: 1,
+      ),
+      ejercicios: 12,
+      podiosSegundo: 1,
     );
   }
 }

@@ -10,6 +10,7 @@ import '../tutora/clase_sesion_views.dart';
 /// Vistas exclusivas del Equipo de Gestión sobre las tutoras de la sede.
 ///
 /// - [AsistenciaTutorasView]: US-33 y US-34, pase de lista de tutoras con historial y corrección por semana.
+///   También la abre la tutora designada para la clase (RF-24), solo para las clases en que lo está.
 /// - [RolesSemanalesView]: US-43 y US-44, roles de cada tutora por clase (varios por tutora) y su cumplimiento.
 
 // Pase de lista de Tutoras (US-33, US-34) con historial semana a semana y corrección posterior
@@ -17,7 +18,11 @@ class AsistenciaTutorasView extends StatefulWidget {
   /// Clase en curso: el curso, sus sesiones y la de hoy
   final ClaseSesionController controller;
 
-  const AsistenciaTutorasView({super.key, required this.controller});
+  /// Clases en que quien usa la vista puede pasar o corregir la lista. Sin él
+  /// (Equipo de Gestión) puede en todas; la tutora, solo donde está designada (RF-24).
+  final bool Function(String sesionId)? puedeRegistrar;
+
+  const AsistenciaTutorasView({super.key, required this.controller, this.puedeRegistrar});
 
   @override
   State<AsistenciaTutorasView> createState() => _AsistenciaTutorasViewState();
@@ -39,6 +44,8 @@ class _AsistenciaTutorasViewState extends State<AsistenciaTutorasView> {
   ClaseRepository get repository => controller.repository;
 
   bool get _esClaseActual => _sesionVistaId == controller.sesionId;
+
+  bool _habilitada(String sesionId) => widget.puedeRegistrar?.call(sesionId) ?? true;
 
   SesionClase? get _sesionVista => controller.sesiones.where((s) => s.id == _sesionVistaId).firstOrNull;
 
@@ -65,7 +72,7 @@ class _AsistenciaTutorasViewState extends State<AsistenciaTutorasView> {
       if (!mounted || _sesionVistaId != id) return;
       final tiene = registros.any((r) => r.estado != EstadoAsistencia.pendiente);
       final sesion = _sesionVista;
-      final registrable = sesion != null && sesionRegistrable(sesion, controller.hoy());
+      final registrable = sesion != null && sesionRegistrable(sesion, controller.hoy()) && _habilitada(id);
       setState(() {
         _tienePaseLista = tiene;
         // En la clase de hoy sin pase de lista, todo el equipo parte presente (US-33 escenario 1)
@@ -141,7 +148,10 @@ class _AsistenciaTutorasViewState extends State<AsistenciaTutorasView> {
 
     final hoy = controller.hoy();
     final sesion = _sesionVista;
-    final registrable = sesion != null && sesionRegistrable(sesion, hoy);
+    final realizable = sesion != null && sesionRegistrable(sesion, hoy);
+    // La tutora que no está designada para esta clase la ve en solo lectura (RF-24)
+    final designada = _habilitada(_sesionVistaId);
+    final registrable = realizable && designada;
     final actual = _esClaseActual;
     final editable = registrable && (actual || _corrigiendo);
     int contar(EstadoAsistencia e) => _registros.where((r) => r.estado == e).length;
@@ -152,7 +162,7 @@ class _AsistenciaTutorasViewState extends State<AsistenciaTutorasView> {
 
     final etiqueta = actual
         ? 'Clase actual'
-        : registrable
+        : realizable
         ? (_corrigiendo ? 'Historial · corrigiendo' : 'Historial · solo lectura')
         : (sesion?.suspendida ?? false)
         ? 'Clase suspendida'
@@ -169,10 +179,16 @@ class _AsistenciaTutorasViewState extends State<AsistenciaTutorasView> {
         titulo: 'Clase suspendida',
         mensaje: sesion?.motivoSuspension ?? 'Esta clase no se realiza.',
       );
-    } else if (!registrable) {
+    } else if (!realizable) {
       contenido = const EstadoSinPaseLista(
         titulo: 'Clase programada',
         mensaje: 'Esta clase aún no se realiza: el pase de lista se abre el día de la clase.',
+      );
+    } else if (!designada && !_tienePaseLista) {
+      contenido = const EstadoSinPaseLista(
+        icono: Icons.lock_outline_rounded,
+        titulo: 'No estás designada para esta clase',
+        mensaje: 'La lista de tutoras la pasa quien tiene el rol designado en la clase o el Equipo de Gestión.',
       );
     } else if (_registros.isEmpty) {
       contenido = const EstadoSinPaseLista(
@@ -200,6 +216,14 @@ class _AsistenciaTutorasViewState extends State<AsistenciaTutorasView> {
           ),
           if (_pendiente) const AvisoPendienteEnvio(),
           if (_tienePaseLista) LineaUltimaEdicion(autora: ultima?.editadoPor, hora: ultima?.editadoEn),
+          if (!designada)
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: Text(
+                'Solo lectura: no estás designada para pasar la lista de tutoras de esta clase.',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: NinasProColors.neutral500),
+              ),
+            ),
           Expanded(
             child: ListView.separated(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),

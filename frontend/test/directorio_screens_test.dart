@@ -72,7 +72,10 @@ void main() {
     expect(find.text('12'), findsOneWidget);
     expect(find.text('Sede San Joaquín'), findsWidgets);
     expect(find.text('78.6%'), findsOneWidget);
-    // Sin clases realizadas, la sede inactiva no tiene porcentaje
+    // El filtro parte en «Activos»: la sede inactiva aparece con «Todos», sin porcentaje
+    expect(find.text('Inactiva'), findsNothing);
+    await tester.tap(find.text('Todos'));
+    await tester.pumpAndSettle();
     expect(find.text('Inactiva'), findsOneWidget);
     expect(find.text('—'), findsWidgets);
     // Alertas y justificativos son del Equipo de Gestión, no del dashboard
@@ -93,9 +96,9 @@ void main() {
   testWidgets('sin clases realizadas el gráfico lo explica', (tester) async {
     await abrir(
       tester,
-      DirectorioDashboardView(repository: FakeReportesRepository(series: const []), onNavegar: (_) {}),
+      DirectorioDashboardView(repository: FakeReportesRepository(seriesCurso: const []), onNavegar: (_) {}),
     );
-    expect(find.text('Aún no hay clases realizadas con asistencia registrada.'), findsOneWidget);
+    expect(find.text('Aún no hay clases realizadas con asistencia registrada en cursos activos.'), findsOneWidget);
   });
 
   testWidgets('el gráfico de asistencia cambia entre nacional y por sede y muestra el detalle', (tester) async {

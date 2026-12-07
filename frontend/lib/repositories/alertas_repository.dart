@@ -60,6 +60,58 @@ class AlertaDesercionDetalle {
   String get ultimaClase => 'Clase #$numeroSesion · ${fechaCorta(claseFecha)}';
 }
 
+/// Alumna preinscrita que lleva 2 o más sesiones sin la autorización de datos
+/// del apoderado (RF-4 E1). Gestión la ve para contactar a la apoderada; la
+/// autorización la registra la Directiva.
+@immutable
+class ConsentimientoPendiente {
+  final String inscripcionId;
+  final String alumnaId;
+  final String alumnaNombre;
+  final String instanciaId;
+  final String sedeId;
+  final String sedeNombre;
+  final String cursoCodigo;
+  final String cursoNombre;
+  final int seccion;
+  final DateTime fechaInscripcion;
+
+  /// Sesiones no suspendidas desde la inscripción (2 o más)
+  final int sesionesTranscurridas;
+
+  /// 'pendiente' (sin respuesta) o 'no_otorgada'
+  final String tratamientoDatos;
+
+  final String? apoderadoNombre;
+  final String? apoderadoTelefono;
+  final String? apoderadoCorreo;
+
+  const ConsentimientoPendiente({
+    required this.inscripcionId,
+    required this.alumnaId,
+    required this.alumnaNombre,
+    required this.instanciaId,
+    required this.sedeId,
+    required this.sedeNombre,
+    required this.cursoCodigo,
+    required this.cursoNombre,
+    this.seccion = 1,
+    required this.fechaInscripcion,
+    required this.sesionesTranscurridas,
+    this.tratamientoDatos = 'pendiente',
+    this.apoderadoNombre,
+    this.apoderadoTelefono,
+    this.apoderadoCorreo,
+  });
+
+  bool get noOtorgada => tratamientoDatos == 'no_otorgada';
+
+  /// "Sin respuesta del apoderado · 3 sesiones"
+  String get resumen =>
+      '${noOtorgada ? 'Autorización no otorgada' : 'Sin respuesta del apoderado'} · '
+      '$sesionesTranscurridas ${sesionesTranscurridas == 1 ? 'sesión' : 'sesiones'} desde su inscripción';
+}
+
 /// Alertas de deserción de la sede y registro del contacto preventivo (US-39, US-40).
 ///
 /// Las crea la base al guardar la asistencia (3 faltas seguidas sin
@@ -71,6 +123,10 @@ abstract class AlertasRepository {
 
   /// Gestión registra lo que conversó con la apoderada: la alerta queda atendida
   Future<Resultado<void>> registrarContacto(String id, String observacion);
+
+  /// Preinscritas de la sede sin consentimiento tras 2 sesiones (RF-4 E1),
+  /// de la que lleva más sesiones a la que lleva menos
+  Future<List<ConsentimientoPendiente>> consentimientosPendientes();
 }
 
 class MapeoAlertas {
@@ -102,6 +158,27 @@ class MapeoAlertas {
   );
 }
 
+/// Filas de la RPC `consentimientos_pendientes` (migración 26)
+class MapeoConsentimientos {
+  static ConsentimientoPendiente pendiente(Map<String, dynamic> f) => ConsentimientoPendiente(
+    inscripcionId: f['inscripcion_id'] as String,
+    alumnaId: f['alumna_id'] as String,
+    alumnaNombre: '${f['nombres'] ?? ''} ${f['apellidos'] ?? ''}'.trim(),
+    instanciaId: f['instancia_id'] as String,
+    sedeId: f['sede_id'] as String,
+    sedeNombre: f['sede_nombre'] as String? ?? '',
+    cursoCodigo: f['curso_codigo'] as String? ?? '',
+    cursoNombre: f['curso_nombre'] as String? ?? '',
+    seccion: (f['seccion'] as num?)?.toInt() ?? 1,
+    fechaInscripcion: DateTime.parse(f['fecha_inscripcion'] as String),
+    sesionesTranscurridas: (f['sesiones_transcurridas'] as num?)?.toInt() ?? 0,
+    tratamientoDatos: f['tratamiento_datos'] as String? ?? 'pendiente',
+    apoderadoNombre: f['apoderado_nombre'] as String?,
+    apoderadoTelefono: f['apoderado_telefono'] as String?,
+    apoderadoCorreo: f['apoderado_correo'] as String?,
+  );
+}
+
 class SupabaseAlertasRepository implements AlertasRepository {
   final SupabaseClient _client;
 
@@ -128,5 +205,11 @@ class SupabaseAlertasRepository implements AlertasRepository {
         _ => 'No pudimos registrar el contacto. Inténtalo nuevamente.',
       });
     }
+  }
+
+  @override
+  Future<List<ConsentimientoPendiente>> consentimientosPendientes() async {
+    final filas = await _client.rpc('consentimientos_pendientes') as List<dynamic>;
+    return [for (final f in filas.cast<Map<String, dynamic>>()) MapeoConsentimientos.pendiente(f)];
   }
 }

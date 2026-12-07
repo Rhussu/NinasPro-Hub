@@ -33,3 +33,7 @@ assignees: ""
 - [ ] Frontend / UI: Pestaña o sección de "Asistencia Docente / Equipo" en la vista de la clase con interfaz táctil simplificada.
 - [ ] Backend / Lógica: Inserción y actualización en tabla `asistencia_tutores` con clave única `(clase_id, tutor_id)`.
 - [ ] Pruebas mínimas: TC-10 (Caso con 8 tutores y 3 ausentes verificando 5 presentes y 3 ausentes con autoría y timestamp).
+
+---
+### 📝 Ajustes del MVP
+- (2026-12-06, migración 26) La «tutora designada» es la que tiene en la clase un rol del catálogo marcado *Pasa la lista de tutoras* (lo asigna Gestión con los roles de la clase, US-43). Ella o Gestión de la sede pasan y corrigen la lista; cualquier otra tutora recibe 42501 (DEF-10). Pruebas: pgTAP 11 y 22, y `pendientes_historial_designada_test.dart`.

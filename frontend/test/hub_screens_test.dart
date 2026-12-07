@@ -130,7 +130,9 @@ void main() {
       // Sin barra superior propia: la planificación de hoy va en el banner
       expect(find.text('TUTORA'), findsNothing);
       expect(find.byTooltip('Actualizar'), findsNothing);
-      expect(find.textContaining('Clase 4 · '), findsOneWidget);
+      // El banner anuncia la clase y la tarjeta de presentes dice de qué clase es
+      expect(find.textContaining('Clase 4 · '), findsNWidgets(2));
+      expect(find.text('Clase 4 · Sin pase de lista'), findsOneWidget);
       expect(find.text('Hoy toca: Funciones y Modularización del Código'), findsOneWidget);
       expect(find.text('Programación Competitiva Básica (Python) · Sede Beauchef'), findsOneWidget);
 
@@ -140,7 +142,7 @@ void main() {
       expect(find.text('¡Hola, Daniela!'), findsOneWidget);
       expect(find.text('Alumnas presentes'), findsOneWidget);
       expect(find.text('—/4'), findsOneWidget); // aún sin pase de lista
-      expect(find.text('Sin pase de lista'), findsOneWidget);
+      expect(find.text('Clase 4 · Sin pase de lista'), findsOneWidget);
       expect(find.text('Recursos del Curso'), findsOneWidget);
 
       // Sus dos roles de la clase de esta semana: marca el que terminó (US-44 escenario 2)
@@ -252,8 +254,31 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('Ejercicios y participación guardados'), findsOneWidget);
       expect(clase.participacion('clase-4', 'insc-2'), (1, false));
+
+      // Salir sin guardar pide confirmación: «No» se queda, «Sí» descarta y sale
+      await cerrarAvisos(tester);
+      await tester.tap(find.byIcon(Icons.add_circle_outline).first);
+      await tester.pumpAndSettle();
+      expect(find.text('2'), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();
+      expect(find.text('¿Descartar los cambios?'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('ejercicios_seguir_editando')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Mostrando únicamente a las alumnas Presentes'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('ejercicios_descartar')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Mostrando únicamente a las alumnas Presentes'), findsNothing);
+      expect(clase.participacion('clase-4', 'insc-2'), (1, false));
+      // Al volver está lo guardado, no lo descartado
+      await abrirAccion('Ejercicios');
+      expect(find.text('1'), findsOneWidget);
+      expect(find.text('2'), findsNothing);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('¿Descartar los cambios?'), findsNothing);
 
       // Fotos (US-18, US-19): Josefa está presente y no autoriza fotos
       final jpeg = img.encodeJpg(img.Image(width: 8, height: 6));
