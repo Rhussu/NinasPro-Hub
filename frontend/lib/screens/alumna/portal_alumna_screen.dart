@@ -396,6 +396,9 @@ class _PortalAlumnaScreenState extends State<PortalAlumnaScreen> {
                         'recursos en solo lectura.'
                     : 'Este curso ya terminó. Puedes revisar tu asistencia y tus recursos en solo lectura.',
               ),
+              const SizedBox(height: 16),
+            ],
+
             // Encuesta mensual abierta (RF-21)
             if (_encuesta case final encuesta? when widget.encuestas != null) ...[
               _BannerEncuesta(encuesta: encuesta, onTap: () => _responderEncuesta(widget.encuestas!, encuesta)),

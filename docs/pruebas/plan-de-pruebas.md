@@ -37,8 +37,7 @@ El flujo de ramas es: `feature → premain` (PR con CI, despliegue a la beta y m
 |---|---|---|---|---|
 | Unitarias | `flutter test` | `frontend/test/` (rut, planilla, nombres, cola sin conexión) | Cada PR (`ci-flutter.yml`) | `cd frontend && flutter test` |
 | Integración (cliente) | `flutter test` + cliente HTTP simulado | `frontend/test/*repository*_test.dart` | Cada PR | ídem |
-| Integración (base de datos) | pgTAP | `supabase/tests/database/` (19 archivos, 579 pruebas) | Cada PR (`ci-database.yml`) | `supabase test db` |
-| Integración (base de datos) | pgTAP | `supabase/tests/database/` (21 archivos, 615 pruebas) | Cada PR (`ci-database.yml`) | `supabase test db` |
+| Integración (base de datos) | pgTAP | `supabase/tests/database/` (22 archivos, 647 pruebas) | Cada PR (`ci-database.yml`) | `supabase test db` |
 | Widgets / UI | `flutter test` | `frontend/test/*screens*_test.dart`, `hub_screens_test.dart`… | Cada PR | `flutter test` |
 | Extremo a extremo | `flutter drive` + Chrome headless | `frontend/integration_test/app_e2e_test.dart` | Cada PR (`ci-e2e.yml`) | `bash pruebas-rnf/e2e/correr.sh <salida>` |
 | Dominio: responsivo y accesibilidad | `flutter test` | `frontend/test/responsivo_test.dart` | Cada PR | `flutter test test/responsivo_test.dart` |
