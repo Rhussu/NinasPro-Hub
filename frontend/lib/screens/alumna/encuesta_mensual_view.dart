@@ -6,7 +6,11 @@ import '../../repositories/justificativos_repository.dart' show fechaCorta;
 import '../tutora/inicio_tutora_widgets.dart' show abrirPantallaSecundaria;
 
 /// Abre la encuesta del mes; completa con true si la alumna la envió
-Future<bool> abrirEncuestaMensual(BuildContext context, EncuestasRepository repository, EncuestaMensual encuesta) async {
+Future<bool> abrirEncuestaMensual(
+  BuildContext context,
+  EncuestasRepository repository,
+  EncuestaMensual encuesta,
+) async {
   var enviada = false;
   await abrirPantallaSecundaria(
     context,
@@ -31,6 +35,8 @@ const _emojisBienestar = ['😞', '🙁', '😐', '🙂', '😄'];
 /// Encuesta mensual de satisfacción de la alumna (RF-21): una escala del 1 al 5
 /// con su etiqueta en cada pregunta, comentarios opcionales cuyo texto guía
 /// desaparece al escribir, y dos preguntas abiertas al final.
+/// Al enviar con preguntas sin responder, sube a la primera. Las respuestas no se
+/// guardan a medias: salir con algo respondido pide confirmación.
 class EncuestaMensualView extends StatefulWidget {
   final EncuestasRepository repository;
   final EncuestaMensual encuesta;
@@ -66,10 +72,71 @@ class _EncuestaMensualViewState extends State<EncuestaMensualView> {
     for (final p in widget.encuesta.preguntas) p.id: TextEditingController(),
   };
 
+  /// Para subir a una pregunta
+  late final Map<String, GlobalKey> _claves = {for (final p in widget.encuesta.preguntas) p.id: GlobalKey()};
+
   /// Preguntas obligatorias sin responder, marcadas al intentar enviar
   final _faltantes = <String>{};
   bool _enviando = false;
+  bool _enviada = false;
   String? _error;
+
+  /// Algo respondido o escrito que se perdería al salir
+  bool get _hayAvance => _elecciones.isNotEmpty || _comentarios.values.any((c) => c.text.trim().isNotEmpty);
+
+  /// Aviso de abajo según lo que falta; null si ya no falta nada
+  String? _mensajeFaltantes() {
+    if (_faltantes.isEmpty) return null;
+    final primera = widget.encuesta.preguntas.firstWhere((p) => _faltantes.contains(p.id));
+    return _faltantes.length == 1
+        ? 'Te falta responder la pregunta ${primera.orden}.'
+        : 'Te faltan ${_faltantes.length} preguntas; la primera es la ${primera.orden}.';
+  }
+
+  void _elegir(PreguntaEncuesta p, _Eleccion eleccion) => setState(() {
+    _elecciones[p.id] = eleccion;
+    final faltaba = _faltantes.remove(p.id);
+    // El aviso de abajo se actualiza al responder lo que faltaba, y se va al completar
+    if (faltaba) _error = _mensajeFaltantes();
+  });
+
+  void _subirA(String preguntaId) {
+    final contexto = _claves[preguntaId]?.currentContext;
+    if (contexto == null) return;
+    Scrollable.ensureVisible(
+      contexto,
+      alignment: 0.05,
+      duration: const Duration(milliseconds: 350),
+      curve: Curves.easeInOut,
+    );
+  }
+
+  /// Salir sin enviar: «No» se queda respondiendo; «Sí» sale y no se guarda nada
+  Future<void> _confirmarSalida() async {
+    final salir = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('¿Salir sin enviar la encuesta?'),
+        content: Text(
+          'Tus respuestas no se guardan hasta que la envíes. Si sales, tendrás que responderla '
+          'de nuevo (puedes hacerlo hasta el ${fechaCorta(widget.encuesta.ultimoDia)}).',
+        ),
+        actions: [
+          TextButton(
+            key: const Key('encuesta_seguir'),
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('No, seguir respondiendo'),
+          ),
+          FilledButton(
+            key: const Key('encuesta_salir'),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Sí, salir'),
+          ),
+        ],
+      ),
+    );
+    if (salir == true && mounted) Navigator.of(context).pop();
+  }
 
   @override
   void dispose() {
@@ -92,9 +159,8 @@ class _EncuestaMensualViewState extends State<EncuestaMensualView> {
     });
     if (faltantes.isNotEmpty) {
       final primera = widget.encuesta.preguntas.firstWhere((p) => faltantes.contains(p.id));
-      setState(() => _error = faltantes.length == 1
-          ? 'Te falta responder la pregunta ${primera.orden}.'
-          : 'Te faltan ${faltantes.length} preguntas; la primera es la ${primera.orden}.');
+      setState(() => _error = _mensajeFaltantes());
+      _subirA(primera.id);
       return;
     }
 
@@ -116,6 +182,7 @@ class _EncuestaMensualViewState extends State<EncuestaMensualView> {
       _error = r.error;
     });
     if (r.ok) {
+      _enviada = true;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           backgroundColor: NinasProColors.success700,
@@ -140,64 +207,76 @@ class _EncuestaMensualViewState extends State<EncuestaMensualView> {
       );
     }
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
-      children: [
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: isDark ? NinasProColors.primary900 : NinasProColors.primary100,
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                e.titulo,
-                style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                  color: isDark ? NinasProColors.white : NinasProColors.primary900,
-                ),
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (_enviada || !_hayAvance) {
+          Navigator.of(context).pop();
+        } else {
+          _confirmarSalida();
+        }
+      },
+      // Columna (no lista perezosa): así se puede subir a cualquier pregunta
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: isDark ? NinasProColors.primary900 : NinasProColors.primary100,
+                borderRadius: BorderRadius.circular(16),
               ),
-              if (e.descripcion != null) ...[
-                const SizedBox(height: 8),
-                Text(e.descripcion!, style: const TextStyle(fontSize: 13.5, height: 1.4)),
-              ],
-              const SizedBox(height: 8),
-              Text(
-                'Es voluntaria · puedes responderla hasta el ${fechaCorta(e.ultimoDia)}.',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: isDark ? NinasProColors.primary300 : NinasProColors.primary700,
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    e.titulo,
+                    style: TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                      color: isDark ? NinasProColors.white : NinasProColors.primary900,
+                    ),
+                  ),
+                  if (e.descripcion != null) ...[
+                    const SizedBox(height: 8),
+                    Text(e.descripcion!, style: const TextStyle(fontSize: 13.5, height: 1.4)),
+                  ],
+                  const SizedBox(height: 8),
+                  Text(
+                    'Es voluntaria · puedes responderla hasta el ${fechaCorta(e.ultimoDia)}.',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: isDark ? NinasProColors.primary300 : NinasProColors.primary700,
+                    ),
+                  ),
+                ],
               ),
+            ),
+            const SizedBox(height: 16),
+            for (final p in e.preguntas) ...[_buildPregunta(p, isDark), const SizedBox(height: 14)],
+            if (_error != null) ...[
+              Text(
+                _error!,
+                key: const Key('encuesta_error'),
+                style: const TextStyle(color: NinasProColors.error700, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 10),
             ],
-          ),
+            FilledButton.icon(
+              key: const Key('encuesta_enviar'),
+              onPressed: _enviando ? null : _enviar,
+              icon: _enviando
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.send_rounded),
+              label: const Text('Enviar encuesta'),
+            ),
+          ],
         ),
-        const SizedBox(height: 16),
-        for (final p in e.preguntas) ...[
-          _buildPregunta(p, isDark),
-          const SizedBox(height: 14),
-        ],
-        if (_error != null) ...[
-          Text(
-            _error!,
-            key: const Key('encuesta_error'),
-            style: const TextStyle(color: NinasProColors.error700, fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 10),
-        ],
-        FilledButton.icon(
-          key: const Key('encuesta_enviar'),
-          onPressed: _enviando ? null : _enviar,
-          icon: _enviando
-              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-              : const Icon(Icons.send_rounded),
-          label: const Text('Enviar encuesta'),
-        ),
-      ],
+      ),
     );
   }
 
@@ -206,6 +285,7 @@ class _EncuestaMensualViewState extends State<EncuestaMensualView> {
     final eleccion = _elecciones[p.id];
 
     return Card(
+      key: _claves[p.id],
       elevation: 0,
       margin: EdgeInsets.zero,
       color: isDark ? NinasProColors.dark800 : NinasProColors.white,
@@ -221,10 +301,7 @@ class _EncuestaMensualViewState extends State<EncuestaMensualView> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              '${p.orden}. ${p.enunciado}',
-              style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800),
-            ),
+            Text('${p.orden}. ${p.enunciado}', style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800)),
             if (!p.esEscala)
               const Padding(
                 padding: EdgeInsets.only(top: 2),
@@ -240,20 +317,14 @@ class _EncuestaMensualViewState extends State<EncuestaMensualView> {
                     if (p.etiquetas.length == 5) p.etiquetas[v - 1],
                   ].join('  '),
                   seleccionada: eleccion is _Valor && eleccion.valor == v,
-                  onTap: () => setState(() {
-                    _elecciones[p.id] = _Valor(v);
-                    _faltantes.remove(p.id);
-                  }),
+                  onTap: () => _elegir(p, _Valor(v)),
                 ),
               if (p.permiteNoAplica)
                 _Opcion(
                   key: Key('encuesta_p${p.orden}_na'),
                   texto: 'No necesité ayuda (no aplica)',
                   seleccionada: eleccion is _NoAplica,
-                  onTap: () => setState(() {
-                    _elecciones[p.id] = const _NoAplica();
-                    _faltantes.remove(p.id);
-                  }),
+                  onTap: () => _elegir(p, const _NoAplica()),
                 ),
               if (falta)
                 const Padding(
@@ -275,7 +346,9 @@ class _EncuestaMensualViewState extends State<EncuestaMensualView> {
                 floatingLabelBehavior: FloatingLabelBehavior.always,
                 hintText: p.textoAyuda,
                 hintMaxLines: 3,
-                hintStyle: TextStyle(color: (isDark ? NinasProColors.neutral300 : NinasProColors.neutral500).withValues(alpha: 0.7)),
+                hintStyle: TextStyle(
+                  color: (isDark ? NinasProColors.neutral300 : NinasProColors.neutral500).withValues(alpha: 0.7),
+                ),
                 border: const OutlineInputBorder(),
               ),
             ),

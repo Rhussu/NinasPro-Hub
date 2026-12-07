@@ -134,6 +134,101 @@ void main() {
       expect(find.text('Elige una opción.'), findsNWidgets(7));
     });
 
+    testWidgets('al enviar incompleta sube a la primera que falta, y el aviso se va al responderla', (tester) async {
+      tester.view.physicalSize = const Size(420, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(
+        theme: NinasProTheme.light,
+        home: Scaffold(body: EncuestaMensualView(repository: repo, encuesta: repo.vigente!)),
+      ));
+      await tester.pumpAndSettle();
+
+      // Faltan la 6 y la 7
+      for (final n in [1, 2, 3, 5, 8]) {
+        await tocar(tester, find.byKey(Key('encuesta_p${n}_4')));
+      }
+      await tocar(tester, find.byKey(const Key('encuesta_p4_na')));
+      await tocar(tester, find.byKey(const Key('encuesta_enviar')));
+      expect(find.text('Te faltan 2 preguntas; la primera es la 6.'), findsOneWidget);
+
+      // La pantalla quedó en la pregunta 6, no abajo en el botón
+      final opcion = tester.getRect(find.byKey(const Key('encuesta_p6_1')));
+      expect(opcion.top, inInclusiveRange(0, 800));
+      expect(repo.enviadas, isEmpty);
+
+      await tester.tap(find.byKey(const Key('encuesta_p6_3')));
+      await tester.pumpAndSettle();
+      expect(find.text('Te falta responder la pregunta 7.'), findsOneWidget);
+      await tocar(tester, find.byKey(const Key('encuesta_p7_3')));
+      expect(find.byKey(const Key('encuesta_error')), findsNothing);
+    });
+
+    testWidgets('salir con respuestas sin enviar pide confirmación; sin respuestas, sale directo', (tester) async {
+      tester.view.physicalSize = const Size(420, 9000);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(
+        theme: NinasProTheme.light,
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: TextButton(
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => Scaffold(
+                    appBar: AppBar(title: const Text('Encuesta')),
+                    body: EncuestaMensualView(repository: repo, encuesta: repo.vigente!),
+                  ),
+                )),
+                child: const Text('Abrir'),
+              ),
+            ),
+          ),
+        ),
+      ));
+      Future<void> abrirEncuesta() async {
+        await tester.tap(find.text('Abrir'));
+        await tester.pumpAndSettle();
+      }
+
+      // Sin nada respondido no hay aviso
+      await abrirEncuesta();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('¿Salir sin enviar la encuesta?'), findsNothing);
+      expect(find.byType(EncuestaMensualView), findsNothing);
+
+      // Con algo respondido: «No» se queda; «Sí» sale sin enviar
+      await abrirEncuesta();
+      await tocar(tester, find.byKey(const Key('encuesta_p1_4')));
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('¿Salir sin enviar la encuesta?'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('encuesta_seguir')));
+      await tester.pumpAndSettle();
+      expect(find.byType(EncuestaMensualView), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('encuesta_salir')));
+      await tester.pumpAndSettle();
+      expect(find.byType(EncuestaMensualView), findsNothing);
+      expect(repo.enviadas, isEmpty);
+
+      // Lo respondido no se guardó: al volver a abrirla, sale sin aviso
+      await abrirEncuesta();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('¿Salir sin enviar la encuesta?'), findsNothing);
+      expect(find.byType(EncuestaMensualView), findsNothing);
+
+      // Un comentario escrito también cuenta
+      await abrirEncuesta();
+      await tester.enterText(find.byKey(const Key('encuesta_comentario_9')), 'Una idea');
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('¿Salir sin enviar la encuesta?'), findsOneWidget);
+    });
+
     testWidgets('envía las respuestas con «no aplica» y los comentarios opcionales', (tester) async {
       var enviada = false;
       await abrir(
