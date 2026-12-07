@@ -14,6 +14,10 @@ class RolTarea {
 
   /// Debe quedar cubierto en cada clase
   final bool esRequerido;
+
+  /// Quien tiene este rol en una clase es la tutora designada para pasar la
+  /// lista del equipo de tutoras (RF-24, migración 26)
+  final bool pasaListaTutoras;
   final bool activo;
 
   const RolTarea({
@@ -23,6 +27,7 @@ class RolTarea {
     this.descripcion = '',
     this.colorHex = '#8B3295',
     this.esRequerido = false,
+    this.pasaListaTutoras = false,
     this.activo = true,
   });
 
@@ -32,16 +37,23 @@ class RolTarea {
     return Color(0xFF000000 | (valor ?? 0x8B3295));
   }
 
-  RolTarea copyWith({String? nombre, String? descripcion, String? colorHex, bool? esRequerido, bool? activo}) =>
-      RolTarea(
-        id: id,
-        codigo: codigo,
-        nombre: nombre ?? this.nombre,
-        descripcion: descripcion ?? this.descripcion,
-        colorHex: colorHex ?? this.colorHex,
-        esRequerido: esRequerido ?? this.esRequerido,
-        activo: activo ?? this.activo,
-      );
+  RolTarea copyWith({
+    String? nombre,
+    String? descripcion,
+    String? colorHex,
+    bool? esRequerido,
+    bool? pasaListaTutoras,
+    bool? activo,
+  }) => RolTarea(
+    id: id,
+    codigo: codigo,
+    nombre: nombre ?? this.nombre,
+    descripcion: descripcion ?? this.descripcion,
+    colorHex: colorHex ?? this.colorHex,
+    esRequerido: esRequerido ?? this.esRequerido,
+    pasaListaTutoras: pasaListaTutoras ?? this.pasaListaTutoras,
+    activo: activo ?? this.activo,
+  );
 }
 
 /// Un rol asignado a una tutora en una clase, con su cumplimiento (US-44)
@@ -127,6 +139,7 @@ class MapeoRoles {
     descripcion: f['descripcion'] as String? ?? '',
     colorHex: f['color_hex'] as String? ?? '#8B3295',
     esRequerido: f['es_requerido'] == true,
+    pasaListaTutoras: f['pasa_lista_tutoras'] == true,
     activo: f['activo'] != false,
   );
 
@@ -135,6 +148,7 @@ class MapeoRoles {
     'descripcion': r.descripcion.trim(),
     'color_hex': r.colorHex,
     'es_requerido': r.esRequerido,
+    'pasa_lista_tutoras': r.pasaListaTutoras,
     'activo': r.activo,
   };
 

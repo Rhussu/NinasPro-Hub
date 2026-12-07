@@ -134,6 +134,14 @@ class _AjustesRolesViewState extends State<AjustesRolesView> {
                           color: r.activo ? null : NinasProColors.neutral500,
                         ),
                       ),
+                      // RF-24: un ícono y no un chip, para no ensanchar la tabla
+                      if (r.pasaListaTutoras) ...[
+                        const SizedBox(width: 6),
+                        const Tooltip(
+                          message: 'Pasa la lista de tutoras',
+                          child: Icon(Icons.groups_rounded, size: 16, color: NinasProColors.success700),
+                        ),
+                      ],
                     ],
                   )),
                   DataCell(ConstrainedBox(
@@ -200,6 +208,7 @@ class _DialogoRolState extends State<_DialogoRol> {
   late final _descripcion = TextEditingController(text: widget.rol?.descripcion);
   late String _colorHex = widget.rol?.colorHex ?? _colores.first;
   late bool _esRequerido = widget.rol?.esRequerido ?? false;
+  late bool _pasaListaTutoras = widget.rol?.pasaListaTutoras ?? false;
   bool _guardando = false;
   String? _error;
 
@@ -234,6 +243,7 @@ class _DialogoRolState extends State<_DialogoRol> {
       descripcion: _descripcion.text.trim(),
       colorHex: _colorHex,
       esRequerido: _esRequerido,
+      pasaListaTutoras: _pasaListaTutoras,
     );
     final error = widget.rol == null
         ? (await widget.repository.crearRol(rol)).error
@@ -254,6 +264,8 @@ class _DialogoRolState extends State<_DialogoRol> {
     final parecidos = nombresParecidos(_nombre.text, _otrosNombres);
 
     return AlertDialog(
+      // Con las dos opciones del rol, en pantallas bajas el formulario se desplaza
+      scrollable: true,
       title: Text(widget.rol == null ? 'Nuevo rol' : 'Editar rol'),
       content: SizedBox(
         width: 460,
@@ -288,6 +300,14 @@ class _DialogoRolState extends State<_DialogoRol> {
                 subtitle: const Text('Gestión verá un aviso si nadie lo tiene asignado'),
                 value: _esRequerido,
                 onChanged: (v) => setState(() => _esRequerido = v),
+              ),
+              // RF-24: quien tenga este rol en la clase pasa la lista del equipo
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Pasa la lista de tutoras'),
+                subtitle: const Text('Quien lo tenga en la clase registra la asistencia del equipo'),
+                value: _pasaListaTutoras,
+                onChanged: (v) => setState(() => _pasaListaTutoras = v),
               ),
               const SizedBox(height: 4),
               const Text('Color', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),

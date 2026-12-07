@@ -37,7 +37,7 @@ El flujo de ramas es: `feature → premain` (PR con CI, despliegue a la beta y m
 |---|---|---|---|---|
 | Unitarias | `flutter test` | `frontend/test/` (rut, planilla, nombres, cola sin conexión) | Cada PR (`ci-flutter.yml`) | `cd frontend && flutter test` |
 | Integración (cliente) | `flutter test` + cliente HTTP simulado | `frontend/test/*repository*_test.dart` | Cada PR | ídem |
-| Integración (base de datos) | pgTAP | `supabase/tests/database/` (18 archivos, 547 pruebas) | Cada PR (`ci-database.yml`) | `supabase test db` |
+| Integración (base de datos) | pgTAP | `supabase/tests/database/` (19 archivos, 579 pruebas) | Cada PR (`ci-database.yml`) | `supabase test db` |
 | Widgets / UI | `flutter test` | `frontend/test/*screens*_test.dart`, `hub_screens_test.dart`… | Cada PR | `flutter test` |
 | Extremo a extremo | `flutter drive` + Chrome headless | `frontend/integration_test/app_e2e_test.dart` | Cada PR (`ci-e2e.yml`) | `bash pruebas-rnf/e2e/correr.sh <salida>` |
 | Dominio: responsivo y accesibilidad | `flutter test` | `frontend/test/responsivo_test.dart` | Cada PR | `flutter test test/responsivo_test.dart` |
@@ -100,6 +100,8 @@ Un defecto también puede quedar **Aceptado** (con su justificación) o **Diferi
 La matriz TC → tipo → RF → RNF → evidencia → estado está en [`casos.json`](casos.json) y se publica en el informe.
 
 **Observación sobre el SRS:** la matriz del §11 cita **TC-35** (RF-14), pero el catálogo de casos no lo define. Se cubre con TC-17 hasta que el SRS lo aclare.
+
+**Revisión de criterios contra pruebas:** [`criterios-vs-pruebas.md`](criterios-vs-pruebas.md) lleva cada criterio Gherkin del SRS (§3.1 y §3.2) a la prueba que lo verifica, con los desvíos que hay que validar con la contraparte. El feedback de las usuarias se consolida en [`feedback-usuarias.md`](feedback-usuarias.md) y, si revela una falla, pasa a `defectos.md`.
 
 ### Casos manuales
 

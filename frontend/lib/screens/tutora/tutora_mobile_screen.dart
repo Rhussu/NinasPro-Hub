@@ -15,7 +15,7 @@ import '../calendario/calendario_screen.dart';
 import 'accesos_clase.dart';
 import 'clase_sesion_controller.dart';
 import 'clase_sesion_views.dart';
-import '../gestion/gestion_tutoras_views.dart' show RolesSemanalesView, claseParaRoles;
+import '../gestion/gestion_tutoras_views.dart' show AsistenciaTutorasView, RolesSemanalesView, claseParaRoles;
 import 'fotos_clase_view.dart';
 import 'inicio_tutora_widgets.dart';
 
@@ -28,6 +28,8 @@ import 'inicio_tutora_widgets.dart';
 /// - Speed Dial con la operación de la clase: US-13 asistencia, US-28 ejercicios,
 ///   US-18/US-19 fotos ([FotosClaseView]) y US-29 podio Kahoot (vistas en [clase_sesion_views.dart]).
 /// - En el pase de lista ve el estado de los justificativos, sin resolverlos (US-38).
+/// - Si tiene en la clase un rol que pasa la lista de tutoras, es la tutora designada y
+///   registra la asistencia del equipo (RF-24, US-33): Speed Dial, tarjeta y Ajustes.
 /// - Registra en [accesos] lo mismo que sus tarjetas y su Speed Dial, más el
 ///   cronograma, para que Ajustes llegue a todo (ver [AccesoRol]).
 class TutoraMobileScreen extends StatefulWidget {
@@ -164,6 +166,29 @@ class _TutoraMobileScreenState extends State<TutoraMobileScreen> {
   Iterable<ClaseTutoraResumen> get _clasesRegistradas =>
       _historial.where((c) => c.estado != EstadoAsistencia.pendiente);
 
+  /// Tiene en la clase un rol que pasa la lista de tutoras (RF-24). La base
+  /// aplica la misma regla en `guardar_asistencia_tutores`.
+  bool _designadaEn(String sesionId) => _historial.any(
+    (c) => c.sesion.id == sesionId && c.roles.any((r) => r.rol.pasaListaTutoras),
+  );
+
+  /// Designada en la clase actual: ve la acción en el Speed Dial y en el inicio
+  bool get _designadaHoy => _clase.sesionId.isNotEmpty && _designadaEn(_clase.sesionId);
+
+  /// Designada en alguna clase del curso: puede abrir la lista desde Ajustes para corregirla
+  bool get _designadaEnAlguna => _historial.any((c) => c.roles.any((r) => r.rol.pasaListaTutoras));
+
+  Future<void> _abrirAsistenciaTutoras() async {
+    await _abrirPantallaClase(
+      'Asistencia de Tutoras',
+      AsistenciaTutorasView(controller: _clase, puedeRegistrar: _designadaEn),
+    );
+    // Refresca mi asistencia al volver: puede haber marcado la propia
+    await _cargarHistorial();
+    if (!mounted) return;
+    setState(() {});
+  }
+
   Future<void> _abrirPantallaClase(String titulo, Widget vista) =>
       abrirPantallaSecundaria(context, titulo, vista);
 
@@ -209,6 +234,15 @@ class _TutoraMobileScreenState extends State<TutoraMobileScreen> {
           subtitulo: 'Marca los tuyos y mira los del equipo',
           abrir: widget.roles == null ? null : _abrirRolesEquipo,
         ),
+        if (_designadaEnAlguna)
+          AccesoRol(
+            icono: Icons.groups_rounded,
+            titulo: 'Asistencia de tutoras',
+            subtitulo: _designadaHoy
+                ? 'Hoy te toca pasar la lista del equipo'
+                : 'Las clases en que estás designada, para corregirlas',
+            abrir: _abrirAsistenciaTutoras,
+          ),
         AccesoRol(
           icono: Icons.calendar_month_rounded,
           titulo: 'Cronograma',
@@ -237,6 +271,15 @@ class _TutoraMobileScreenState extends State<TutoraMobileScreen> {
       // Speed Dial: el primer elemento de la lista queda arriba y el último junto al rayito
       floatingActionButton: NinasProSpeedDial(
         acciones: [
+          // Solo la tutora designada para la clase de hoy (RF-24)
+          if (_designadaHoy)
+            AccionRapida(
+              icon: Icons.groups_rounded,
+              tooltip: 'Asistencia de tutoras',
+              backgroundColor: NinasProColors.accent100,
+              foregroundColor: NinasProColors.accent900,
+              onTap: _abrirAsistenciaTutoras,
+            ),
           AccionRapida(
             icon: Icons.emoji_events_rounded,
             tooltip: 'Registrar Kahoot',
@@ -325,6 +368,31 @@ class _TutoraMobileScreenState extends State<TutoraMobileScreen> {
           ],
         ),
         const SizedBox(height: 10),
+
+        // RF-24: hoy es la tutora designada para pasar la lista del equipo
+        if (_designadaHoy) ...[
+          Card(
+            key: const ValueKey('tarjeta-lista-tutoras'),
+            elevation: 0,
+            margin: EdgeInsets.zero,
+            color: NinasProColors.accent100,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            child: ListTile(
+              leading: const Icon(Icons.groups_rounded, color: NinasProColors.accent900),
+              title: const Text(
+                'Hoy pasas la lista de tutoras',
+                style: TextStyle(fontWeight: FontWeight.w800, color: NinasProColors.accent900),
+              ),
+              subtitle: const Text(
+                'Tienes el rol designado: registra quién del equipo vino a la clase.',
+                style: TextStyle(color: NinasProColors.accent900),
+              ),
+              trailing: const Icon(Icons.chevron_right_rounded, color: NinasProColors.accent900),
+              onTap: _abrirAsistenciaTutoras,
+            ),
+          ),
+          const SizedBox(height: 10),
+        ],
 
         // Los roles los asigna el Equipo de Gestión; la tutora marca su cumplimiento
         TarjetaMisRoles(

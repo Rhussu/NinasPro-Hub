@@ -25,6 +25,9 @@ import 'justificativos_alumna.dart';
 ///   la lista de sus justificativos con la observación de Gestión (con [JustificativosRepository]).
 /// - Recuperación de clases justificadas mediante ejercicios resueltos (25 ej. = +1 clase, 50 ej. = +2 clases).
 /// - Registra en [accesos] las mismas acciones de sus tarjetas para que Ajustes llegue a todo.
+/// - RF-14 A4/E2/E3: *Mis cursos anteriores* con la asistencia, el porcentaje final y la
+///   participación de cada período, en solo lectura. Sin cursos anteriores no aparece. Si su
+///   matrícula ya no está activa (retirada) o el curso terminó, el portal es de solo lectura.
 class PortalAlumnaScreen extends StatefulWidget {
   /// Asistencia, cronograma, recursos, ejercicios y podios de la alumna autenticada
   final PortalRepository repository;
@@ -113,18 +116,29 @@ class _PortalAlumnaScreenState extends State<PortalAlumnaScreen> {
           abrir: portal == null ? null : _abrirMiAsistencia,
           sinConexion: sinPortal,
         ),
-        AccesoRol(
-          icono: Icons.edit_calendar_rounded,
-          titulo: 'Justificar falta',
-          subtitulo: 'Elige la clase y explica el motivo',
-          abrir: justificativos == null ? null : _justificarFalta,
-        ),
+        if (portal?.soloLectura != true)
+          AccesoRol(
+            icono: Icons.edit_calendar_rounded,
+            titulo: 'Justificar falta',
+            subtitulo: 'Elige la clase y explica el motivo',
+            abrir: justificativos == null ? null : _justificarFalta,
+          ),
         AccesoRol(
           icono: Icons.assignment_turned_in_rounded,
           titulo: 'Mis justificativos',
           subtitulo: 'Su estado y la observación de Gestión',
           abrir: justificativos == null ? null : () => _abrirMisJustificativos(justificativos),
         ),
+        // RF-14 A4: cada curso anterior, en solo lectura
+        if (portal != null && portal.historial.isNotEmpty)
+          AccesoRol(
+            icono: Icons.history_edu_rounded,
+            titulo: 'Mis cursos anteriores',
+            subtitulo: portal.historial.length == 1
+                ? '1 curso · su asistencia y participación'
+                : '${portal.historial.length} cursos · su asistencia y participación',
+            abrir: _abrirHistorial,
+          ),
       ]),
       SeccionAccesos('Mi progreso', [
         AccesoRol(
@@ -251,7 +265,10 @@ class _PortalAlumnaScreenState extends State<PortalAlumnaScreen> {
     ].reduce((a, b) => a > b ? a : b);
 
     return Scaffold(
-      floatingActionButton: FloatingActionButton.extended(
+      // Con la matrícula retirada o el curso cerrado el portal es de solo lectura (RF-14 E2)
+      floatingActionButton: _data.soloLectura
+          ? null
+          : FloatingActionButton.extended(
         backgroundColor: NinasProColors.brandPink,
         foregroundColor: NinasProColors.neutral900,
         onPressed: _justificarFalta,
@@ -331,6 +348,16 @@ class _PortalAlumnaScreenState extends State<PortalAlumnaScreen> {
               ),
             ),
             const SizedBox(height: 16),
+
+            if (_data.soloLectura) ...[
+              _buildAvisoSoloLectura(
+                _data.inscripcionEstado == 'retirada'
+                    ? 'Tu inscripción en este curso está retirada. Puedes revisar tu asistencia y tus '
+                        'recursos en solo lectura.'
+                    : 'Este curso ya terminó. Puedes revisar tu asistencia y tus recursos en solo lectura.',
+              ),
+              const SizedBox(height: 16),
+            ],
 
             // Recursos del curso: un único Classroom y Juez Virtual para todo el curso (US-26)
             if (curso != null && (curso.classroomUrl != null || curso.juezVirtualUrl != null)) ...[
@@ -446,6 +473,12 @@ class _PortalAlumnaScreenState extends State<PortalAlumnaScreen> {
 
             // Cronograma de Sábados (US-25)
             ..._buildCronograma(isDark),
+
+            // Mis cursos anteriores (RF-14 A4); sin historial no se muestra (E3)
+            if (_data.historial.isNotEmpty) ...[
+              const SizedBox(height: 20),
+              ..._buildHistorial(isDark),
+            ],
           ],
         ),
       ),
@@ -579,18 +612,21 @@ class _PortalAlumnaScreenState extends State<PortalAlumnaScreen> {
   }
 
   // Cronograma de clases con el estado de cada una y sus recursos (US-25, US-26 E2)
-  List<Widget> _buildCronograma(bool isDark) {
+  // Con [curso] dibuja las clases de un curso del historial (RF-14 A4)
+  List<Widget> _buildCronograma(bool isDark, {CursoPortal? curso}) {
+    final sesiones = curso?.sesiones ?? _data.sesiones;
+    final estadoDe = curso?.estadoDe ?? _data.estadoDe;
     return [
-      const Text(
-        'Cronograma de Clases (Sábados)',
-        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+      Text(
+        curso == null ? 'Cronograma de Clases (Sábados)' : 'Clases del curso',
+        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
       ),
       const SizedBox(height: 10),
 
-      if (_data.sesiones.isEmpty)
-        const Text('Tu cronograma aparecerá cuando tengas un curso asignado.'),
-      ..._data.sesiones.map((sesion) {
-        final estado = _data.estadoDe(sesion);
+      if (sesiones.isEmpty)
+        Text(curso == null ? 'Tu cronograma aparecerá cuando tengas un curso asignado.' : 'Este curso no tuvo clases.'),
+      ...sesiones.map((sesion) {
+        final estado = estadoDe(sesion);
         final tono = context.statusColors.asistencia(estado);
 
         return Card(
@@ -677,6 +713,121 @@ class _PortalAlumnaScreenState extends State<PortalAlumnaScreen> {
         );
       }),
     ];
+  }
+
+  // Aviso de que el portal o un curso del historial es de solo lectura (RF-14 A4, E2)
+  Widget _buildAvisoSoloLectura(String texto) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: NinasProColors.primary100, borderRadius: BorderRadius.circular(12)),
+      child: Row(
+        children: [
+          const Icon(Icons.visibility_rounded, size: 18, color: NinasProColors.primary900),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              texto,
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: NinasProColors.primary900),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  static String _etiquetaEstado(CursoPortal c) => switch (c.inscripcionEstado) {
+        'egresada' => 'Egresada',
+        'retirada' => 'Retirada',
+        _ => c.periodoCerrado ? 'Terminado' : 'En curso',
+      };
+
+  // Mis cursos anteriores: uno por fila con su porcentaje final (RF-14 A4)
+  List<Widget> _buildHistorial(bool isDark) {
+    return [
+      const Text('Mis cursos anteriores', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+      const SizedBox(height: 10),
+      for (final c in _data.historial)
+        Card(
+          elevation: 0,
+          margin: const EdgeInsets.only(bottom: 8),
+          color: isDark ? NinasProColors.dark800 : NinasProColors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+            side: BorderSide(color: isDark ? NinasProColors.dark700 : NinasProColors.neutral100),
+          ),
+          child: ListTile(
+            leading: const Icon(Icons.history_edu_rounded, color: NinasProColors.brandPink),
+            title: Text(c.curso.nombre, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
+            subtitle: Text('${c.periodo} · ${_etiquetaEstado(c)}', style: const TextStyle(fontSize: 11.5)),
+            trailing: Text(
+              c.asistencia.porcentaje == null ? '—' : '${c.asistencia.porcentaje!.toStringAsFixed(1)}%',
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900),
+            ),
+            onTap: () => _abrirCursoAnterior(c),
+          ),
+        ),
+    ];
+  }
+
+  Future<void> _abrirHistorial() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return abrirPantallaSecundaria(
+      context,
+      'Mis cursos anteriores',
+      ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 24), children: _buildHistorial(isDark)),
+    );
+  }
+
+  // Un curso anterior: porcentaje final, participación y cada clase, en solo lectura (RF-14 A4)
+  Future<void> _abrirCursoAnterior(CursoPortal c) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final a = c.asistencia;
+    final secundario = isDark ? NinasProColors.neutral300 : NinasProColors.neutral500;
+    return abrirPantallaSecundaria(
+      context,
+      c.curso.nombre,
+      ListView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+        children: [
+          _buildAvisoSoloLectura('Curso de ${c.periodo}. Es tu registro de ese período, en solo lectura.'),
+          const SizedBox(height: 16),
+          Card(
+            elevation: 0,
+            color: isDark ? NinasProColors.dark800 : NinasProColors.white,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
+              side: BorderSide(color: isDark ? NinasProColors.dark700 : NinasProColors.neutral100),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Asistencia final', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 6),
+                  Text(
+                    a.porcentaje == null ? 'Sin clases realizadas' : '${a.porcentaje!.toStringAsFixed(1)}%',
+                    style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w900, letterSpacing: -1),
+                  ),
+                  Text(
+                    '${a.asistidas} de ${a.realizadas} clases · meta ${a.umbral}%',
+                    style: TextStyle(fontSize: 12, color: secundario),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'Participación: ${c.ejercicios} ejercicios · 🥇 ${c.podiosPrimero} · '
+                    '🥈 ${c.podiosSegundo} · 🥉 ${c.podiosTercero}',
+                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 20),
+          ..._buildCronograma(isDark, curso: c),
+        ],
+      ),
+    );
   }
 
   // Cuántas clases le faltan para la meta, o la clase recuperada con ejercicios (US-25 E2, E3).
