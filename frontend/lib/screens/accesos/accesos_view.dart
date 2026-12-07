@@ -59,8 +59,11 @@ class _AccesosViewState extends State<AccesosView> {
   Future<void> _autorizar() async {
     final nueva = await showDialog<AutorizacionCorreo>(
       context: context,
-      builder: (_) => DialogoAutorizarCorreo(repository: widget.repository),
-    );
+      builder: (_) => DialogoAutorizarCorreo(
+        repository: widget.repository,
+        soloAlumnas: widget.sesion.rol != RolUsuario.directorio,
+    ),
+  );
     if (nueva == null || !mounted) return;
     mostrarAviso(
       context,
@@ -213,8 +216,13 @@ class DialogoAutorizarCorreo extends StatefulWidget {
   final AccesosRepository repository;
 
   /// La Directiva elige el rol; Gestión solo autoriza alumnas
+  final bool soloAlumnas;
 
-  const DialogoAutorizarCorreo({super.key, required this.repository});
+  const DialogoAutorizarCorreo({
+    super.key,
+    required this.repository,
+    this.soloAlumnas = false,
+  });
 
   @override
   State<DialogoAutorizarCorreo> createState() => _DialogoAutorizarCorreoState();
@@ -242,9 +250,10 @@ class _DialogoAutorizarCorreoState extends State<DialogoAutorizarCorreo> {
 
   @override
   void initState() {
-    super.initState();
+   super.initState();
+    if (widget.soloAlumnas) _rol = RolUsuario.alumna;
     _cargarOpciones();
-  }
+    }
 
   @override
   void dispose() {
@@ -333,22 +342,23 @@ class _DialogoAutorizarCorreoState extends State<DialogoAutorizarCorreo> {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 14),
-                        child: DropdownButtonFormField<RolUsuario>(
-                          initialValue: _rol,
-                          isExpanded: true,
-                          decoration: const InputDecoration(labelText: 'Rol', border: OutlineInputBorder()),
-                          items: [
-                            for (final r in RolUsuario.values)
-                              DropdownMenuItem(value: r, child: Text('${r.emoji} ${r.etiqueta}')),
-                          ],
-                          onChanged: (r) => setState(() {
-                            _rol = r ?? _rol;
-                            _esLider = false;
-                          }),
+                      if (!widget.soloAlumnas)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 14),
+                          child: DropdownButtonFormField<RolUsuario>(
+                            initialValue: _rol,
+                            isExpanded: true,
+                            decoration: const InputDecoration(labelText: 'Rol', border: OutlineInputBorder()),
+                            items: [
+                              for (final r in RolUsuario.values)
+                                DropdownMenuItem(value: r, child: Text('${r.emoji} ${r.etiqueta}')),
+                            ],
+                            onChanged: (r) => setState(() {
+                              _rol = r ?? _rol;
+                              _esLider = false;
+                            }),
+                          ),
                         ),
-                      ),
                       if (_esAlumna) ..._camposAlumna() else ..._camposVoluntariado(),
                       CampoFormulario(
                         controller: _correo,
