@@ -199,14 +199,62 @@ void main() {
     expect(ultimaDescarga!.nombre, endsWith('.xlsx'));
   });
 
-  testWidgets('Gestión exporta con su sede fija y sin la nómina (US-21 E3)', (tester) async {
+  testWidgets('Gestión exporta nómina identificada y disociada con sede fija (RF-11)', (tester) async {
     await abrir(
       tester,
-      DirectorioExportarView(repository: reportes, catalogo: catalogo, sedeFijaId: 'sede-a', permiteNomina: false),
+      DirectorioExportarView(repository: reportes, catalogo: catalogo, sedeFijaId: 'sede-a', permiteNomina: true),
     );
-    expect(find.text('Nómina de alumnas'), findsNothing);
     expect(find.widgetWithText(Chip, 'Sede Beauchef'), findsOneWidget);
+    expect(find.byWidgetPredicate((w) => w is FiltroDesplegable && w.etiqueta == 'Sede'), findsNothing);
+
+    await tester.tap(find.text('Nómina de alumnas'));
+    await tester.pumpAndSettle();
+    expect(reportes.vistasPrevias.last.tipo, TipoReporte.nomina);
     expect(reportes.vistasPrevias.last.sedeId, 'sede-a');
+    expect(reportes.exportaciones, isEmpty);
+    expect(find.text('22.341.890-2'), findsWidgets);
+
+    await tester.tap(find.text('CSV'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Exportar CSV'));
+    await tester.pumpAndSettle();
+    expect(reportes.exportaciones.single.$1.sedeId, 'sede-a');
+    expect(reportes.exportaciones.single.$1.disociado, isFalse);
+    expect(utf8.decode(ultimaDescarga!.bytes), contains('22.341.890-2'));
+
+    await tester.tap(find.text('Exportar con datos disociados (anonimizado)'));
+    await tester.pumpAndSettle();
+    expect(find.text('22.341.890-2'), findsNothing);
+    expect(find.text('ALUMNA-001'), findsWidgets);
+    await tester.tap(find.text('Exportar CSV'));
+    await tester.pumpAndSettle();
+    expect(reportes.exportaciones.last.$1.disociado, isTrue);
+    expect(utf8.decode(ultimaDescarga!.bytes), isNot(contains('22.341.890-2')));
+    expect(utf8.decode(ultimaDescarga!.bytes), contains('ALUMNA-001'));
+
+    await tester.tap(find.text('XLSX'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Exportar XLSX'));
+    await tester.pumpAndSettle();
+    expect(reportes.exportaciones.last.$2, FormatoExportacion.xlsx);
+    expect(ultimaDescarga!.nombre, endsWith('.xlsx'));
+    expect(reportes.exportaciones.every((e) => e.$1.sedeId == 'sede-a' && e.$1.tipo == TipoReporte.nomina), isTrue);
+  });
+
+  testWidgets('el filtro de reporte de Gestión cabe en móvil', (tester) async {
+    await abrir(
+      tester,
+      DirectorioExportarView(repository: reportes, catalogo: catalogo, sedeFijaId: 'sede-a'),
+    );
+    tester.view.physicalSize = const Size(360, 900);
+    await tester.pumpAndSettle();
+    expect(find.byType(DropdownButtonFormField<TipoReporte>), findsOneWidget);
+    await tester.tap(find.byType(DropdownButtonFormField<TipoReporte>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Nómina de alumnas').last);
+    await tester.pumpAndSettle();
+    expect(reportes.vistasPrevias.last.tipo, TipoReporte.nomina);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('si la base rechaza el reporte se muestra el motivo', (tester) async {
@@ -245,6 +293,88 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('1 evento'), findsOneWidget);
     expect(find.text('Fernanda Pizarro León'), findsOneWidget);
+  });
+
+  testWidgets('auditoría pagina 50 filas, conserva navegación y reinicia al filtrar', (tester) async {
+    reportes.eventos
+      ..clear()
+      ..addAll([
+        for (var i = 0; i < 105; i++)
+          EventoAuditoria(
+            id: 'paginacion-$i',
+            fecha: DateTime(2026, 12, 1).add(Duration(minutes: i)),
+            tipo: TipoEventoAuditoria.modificacion,
+            usuariaNombre: i == 0 ? 'Usuaria especial' : 'Usuaria de prueba',
+            descripcion: 'Evento de prueba $i',
+          ),
+      ]);
+    await abrir(tester, DirectorioAuditoriaView(repository: reportes));
+
+    int filas() => tester.widget<DataTable>(find.byType(DataTable)).rows.length;
+    OutlinedButton boton(String texto) =>
+        tester.widget<OutlinedButton>(find.widgetWithText(OutlinedButton, texto));
+
+    expect(filas(), 50);
+    expect(find.text('Página 1'), findsOneWidget);
+    expect(find.text('Evento de prueba 104'), findsOneWidget);
+    expect(find.text('Evento de prueba 54'), findsNothing);
+    expect(boton('Anterior').onPressed, isNull);
+
+    await tester.tap(find.text('Siguiente'));
+    await tester.pumpAndSettle();
+    expect(filas(), 50);
+    expect(find.text('Página 2'), findsOneWidget);
+    expect(find.text('Evento de prueba 54'), findsOneWidget);
+    expect(find.text('Evento de prueba 104'), findsNothing);
+
+    await tester.tap(find.text('Siguiente'));
+    await tester.pumpAndSettle();
+    expect(filas(), 5);
+    expect(find.text('Página 3'), findsOneWidget);
+    expect(find.text('Evento de prueba 0'), findsOneWidget);
+    expect(boton('Siguiente').onPressed, isNull);
+
+    await tester.tap(find.text('Anterior'));
+    await tester.pumpAndSettle();
+    expect(filas(), 50);
+    expect(find.text('Página 2'), findsOneWidget);
+
+    await tester.enterText(find.widgetWithText(TextField, 'Usuaria (nombre o correo)'), 'especial');
+    await tester.tap(find.text('Buscar'));
+    await tester.pumpAndSettle();
+    expect(filas(), 1);
+    expect(find.text('Evento de prueba 0'), findsOneWidget);
+    expect(find.text('Siguiente'), findsNothing);
+
+    await tester.tap(find.text('Limpiar filtros'));
+    await tester.pumpAndSettle();
+    expect(filas(), 50);
+    expect(find.text('Página 1'), findsOneWidget);
+  });
+
+  testWidgets('auditoría distingue y filtra las solicitudes de acceso a archivos (RF-12)', (tester) async {
+    reportes.eventos.add(EventoAuditoria(
+      id: 'archivo-1',
+      fecha: DateTime(2026, 11, 20),
+      tipo: TipoEventoAuditoria.descargaArchivo,
+      usuariaNombre: 'Directiva',
+      sedeNombre: 'Sede Beauchef',
+      descripcion: 'Solicitó acceso al respaldo de autorización · PDF',
+      alumnaRut: '22.341.890-2',
+      detalle: const {'bucket': 'autorizaciones', 'archivo_id': 'aut-1'},
+    ));
+    await abrir(tester, DirectorioAuditoriaView(repository: reportes));
+    expect(find.text('4 eventos'), findsOneWidget);
+    final filtro = find.byType(FiltroDesplegable<TipoEventoAuditoria>);
+    await tester.tap(filtro);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Acceso a archivo').last);
+    await tester.pumpAndSettle();
+    expect(find.text('1 evento'), findsOneWidget);
+    expect(find.text('Acceso denegado'), findsNothing);
+    await tester.tap(find.textContaining('Solicitó acceso al respaldo'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('"autorizaciones"'), findsOneWidget);
   });
 
   testWidgets('la auditoría sin conexión lo explica', (tester) async {

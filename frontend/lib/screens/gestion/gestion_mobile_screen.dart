@@ -11,6 +11,7 @@ import '../../repositories/evidencias_repository.dart';
 import '../../repositories/justificativos_repository.dart';
 import '../../repositories/planificacion_repository.dart';
 import '../../repositories/roles_repository.dart';
+import '../../repositories/reportes_repository.dart';
 import '../../repositories/voluntariado_repository.dart';
 import '../../widgets/ninaspro_recursos_curso.dart';
 import '../../widgets/ninaspro_skeleton.dart';
@@ -19,6 +20,8 @@ import '../ajustes/accesos_rol.dart';
 import '../calendario/calendario_screen.dart';
 import '../directorio/directorio_voluntariado_view.dart';
 import '../planificacion/planificacion_curso_view.dart';
+import '../directorio/directorio_exportar_view.dart';
+import '../directorio/directorio_auditoria_view.dart';
 import '../tutora/accesos_clase.dart';
 import '../tutora/clase_sesion_controller.dart';
 import '../tutora/clase_sesion_views.dart';
@@ -79,6 +82,9 @@ class GestionMobileScreen extends StatefulWidget {
   /// Resultados de la encuesta mensual de los cursos de la sede (RF-21)
   final EncuestasRepository? encuestas;
 
+  /// Reportes de una sede asignada (RF-11)
+  final ReportesRepository? reportes;
+
   /// Entradas de Ajustes de Gestión
   final RegistroAccesos? accesos;
 
@@ -95,6 +101,7 @@ class GestionMobileScreen extends StatefulWidget {
     this.accesosRepository,
     this.planificacion,
     this.encuestas,
+    this.reportes,
     this.accesos,
   });
 
@@ -368,6 +375,37 @@ class _GestionMobileScreenState extends State<GestionMobileScreen> {
     );
   }
 
+  Future<void> _abrirExportar() async {
+    final reportes = widget.reportes;
+    final catalogo = widget.catalogo;
+    final sedes = widget.sesion.sedes;
+    if (reportes == null || catalogo == null || sedes.isEmpty) return;
+
+    // Cada exportación corresponde a una sede; no se ofrecen sedes ajenas.
+    final sede = sedes.length == 1
+        ? sedes.single
+        : await showDialog<SedeAsignada>(
+            context: context,
+            builder: (ctx) => SimpleDialog(
+              title: const Text('Elige la sede'),
+              children: [
+                for (final s in sedes)
+                  SimpleDialogOption(onPressed: () => Navigator.pop(ctx, s), child: Text(s.nombre)),
+              ],
+            ),
+          );
+    if (!mounted || sede == null) return;
+    await _abrirPantallaClase(
+      'Exportar reportes',
+      DirectorioExportarView(
+        repository: reportes,
+        catalogo: catalogo,
+        sedeFijaId: sede.id,
+        permiteNomina: true,
+      ),
+    );
+  }
+
   /// Entradas de Ajustes: las mismas acciones de las tarjetas y el Speed Dial
   List<SeccionAccesos> _construirAccesos() {
     final bandeja = _bandeja;
@@ -452,6 +490,25 @@ class _GestionMobileScreenState extends State<GestionMobileScreen> {
           titulo: 'Encuestas mensuales',
           subtitulo: 'Participación, resultados y comentarios anónimos de cada curso',
           abrir: encuestas == null ? null : () => _abrirEncuestas(encuestas),
+        ),
+        AccesoRol(
+          icono: Icons.file_download_rounded,
+          titulo: 'Exportar reportes',
+          subtitulo: 'Asistencia, nómina y participación de tu sede',
+          abrir: widget.reportes == null || catalogo == null || widget.sesion.sedes.isEmpty ? null : _abrirExportar,
+          sinConexion: 'Necesitas conexión y una sede asignada.',
+        ),
+        AccesoRol(
+          icono: Icons.policy_rounded,
+          titulo: 'Auditoría',
+          subtitulo: 'Registro de acciones de tus sedes asignadas',
+          abrir: widget.reportes == null || widget.sesion.sedes.isEmpty
+              ? null
+              : () => _abrirPantallaClase(
+                  'Auditoría',
+                  DirectorioAuditoriaView(repository: widget.reportes!, soloSedesAsignadas: true),
+                ),
+          sinConexion: 'Necesitas conexión y una sede asignada.',
         ),
         AccesoRol(
           icono: Icons.volunteer_activism_rounded,

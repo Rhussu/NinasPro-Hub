@@ -10,7 +10,7 @@ import 'directorio_widgets.dart';
 ///
 /// La base arma el reporte con el alcance de quien exporta y registra cada
 /// descarga en la auditoría. Con [sedeFijaId] (Gestión de una sede) el selector
-/// de sede queda fijo (US-21 E3); la nómina la exporta solo la Directiva.
+/// de sede queda fijo (US-21 E3), también para la nómina.
 class DirectorioExportarView extends StatefulWidget {
   final ReportesRepository repository;
   final CatalogoRepository catalogo;
@@ -18,7 +18,7 @@ class DirectorioExportarView extends StatefulWidget {
   /// Sede de Gestión: no se puede cambiar
   final String? sedeFijaId;
 
-  /// La nómina (con consentimientos) es de la Directiva
+  /// Permite ofrecer la nómina; los permisos reales los valida la RPC.
   final bool permiteNomina;
 
   const DirectorioExportarView({
@@ -106,7 +106,8 @@ class _DirectorioExportarViewState extends State<DirectorioExportarView> {
   Future<void> _exportar() async {
     setState(() => _exportando = true);
     final filtro = _filtro;
-    final resultado = await widget.repository.exportar(filtro, _formato);
+    final formato = _formato;
+    final resultado = await widget.repository.exportar(filtro, formato);
     if (!mounted) return;
     setState(() => _exportando = false);
     final reporte = resultado.valor;
@@ -120,13 +121,13 @@ class _DirectorioExportarViewState extends State<DirectorioExportarView> {
       hoja: filtro.tipo.etiqueta,
       encabezados: reporte.encabezados,
       filas: reporte.filas,
-      formato: _formato,
+      formato: formato,
     );
     mostrarAviso(
       context,
       reporte.filas.isEmpty
-          ? '📄 $nombre.${_formato.extension} se descargó solo con los encabezados: no hay registros con estos filtros.'
-          : '📄 $nombre.${_formato.extension} se descargó con ${reporte.filas.length} filas. '
+          ? '📄 $nombre.${formato.extension} se descargó solo con los encabezados: no hay registros con estos filtros.'
+          : '📄 $nombre.${formato.extension} se descargó con ${reporte.filas.length} filas. '
                 'La descarga quedó registrada en la auditoría.',
     );
   }
@@ -134,9 +135,8 @@ class _DirectorioExportarViewState extends State<DirectorioExportarView> {
   @override
   Widget build(BuildContext context) {
     final vista = _vistaPrevia;
-
     return ListView(
-      padding: const EdgeInsets.all(28),
+      padding: EdgeInsets.all(MediaQuery.sizeOf(context).width < 600 ? 12 : 28),
       children: [
         const DirectorioEncabezado(
           titulo: 'Exportar reportes',
@@ -147,11 +147,29 @@ class _DirectorioExportarViewState extends State<DirectorioExportarView> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SegmentedButton<TipoReporte>(
-                showSelectedIcon: false,
-                segments: [for (final t in _tipos) ButtonSegment(value: t, label: Text(t.etiqueta))],
-                selected: {_tipo},
-                onSelectionChanged: (s) => _cambiar(() => _tipo = s.first),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  if (constraints.maxWidth < 510) {
+                    return DropdownButtonFormField<TipoReporte>(
+                      initialValue: _tipo,
+                      isExpanded: true,
+                      decoration: const InputDecoration(labelText: 'Tipo de reporte', border: OutlineInputBorder()),
+                      items: [
+                        for (final t in _tipos)
+                          DropdownMenuItem(value: t, child: Text(t.etiqueta, overflow: TextOverflow.ellipsis)),
+                      ],
+                      onChanged: (t) {
+                        if (t != null) _cambiar(() => _tipo = t);
+                      },
+                    );
+                  }
+                  return SegmentedButton<TipoReporte>(
+                    showSelectedIcon: false,
+                    segments: [for (final t in _tipos) ButtonSegment(value: t, label: Text(t.etiqueta))],
+                    selected: {_tipo},
+                    onSelectionChanged: (s) => _cambiar(() => _tipo = s.first),
+                  );
+                },
               ),
               const SizedBox(height: 16),
               Wrap(

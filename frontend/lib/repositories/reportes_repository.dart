@@ -302,6 +302,7 @@ class ReportePatrocinadores {
 enum TipoEventoAuditoria {
   modificacion('modificacion', 'Modificación'),
   exportacion('exportacion', 'Exportación'),
+  descargaArchivo('descarga_archivo', 'Acceso a archivo'),
   accesoDenegado('acceso_denegado', 'Acceso denegado'),
   seguridad('seguridad', 'Seguridad');
 
@@ -382,6 +383,8 @@ abstract class ReportesRepository {
     String? usuaria,
     TipoEventoAuditoria? tipo,
     String? rutAlumna,
+    int limite = 500,
+    int offset = 0,
   });
 }
 
@@ -725,6 +728,8 @@ class SupabaseReportesRepository implements ReportesRepository {
     String? usuaria,
     TipoEventoAuditoria? tipo,
     String? rutAlumna,
+    int limite = 500,
+    int offset = 0,
   }) async {
     final filas =
         await _client.rpc(
@@ -735,6 +740,8 @@ class SupabaseReportesRepository implements ReportesRepository {
                 'p_usuaria': usuaria?.trim().isEmpty ?? true ? null : usuaria!.trim(),
                 'p_tipo': tipo?.valorDb,
                 'p_rut': rutAlumna?.trim().isEmpty ?? true ? null : rutAlumna!.trim(),
+                'p_limite': limite,
+                'p_offset': offset,
               },
             )
             as List<dynamic>;

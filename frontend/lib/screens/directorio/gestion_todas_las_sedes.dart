@@ -35,7 +35,7 @@ class _JustificativosTodasLasSedesViewState extends State<JustificativosTodasLas
   void initState() {
     super.initState();
     if (widget.clase case final repo?) _clase = ClaseSesionController(repository: repo);
-    _bandeja = BandejaJustificativosController(widget.repository, alCambiarAsistencia: _clase?.cargarCursoActual)
+    _bandeja = BandejaJustificativosController(widget.repository, alCambiarAsistencia: _clase?.cargarCursoActual, permiteAdjuntos: false)
       ..cargar();
   }
 

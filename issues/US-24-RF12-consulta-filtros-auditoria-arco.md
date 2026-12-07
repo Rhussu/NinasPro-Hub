@@ -15,7 +15,7 @@ assignees: ""
 ---
 
 ### 👤 Historia de Usuario
-> **Como** integrante del Directorio,  
+> **Como** integrante del Directorio o del Equipo de Gestión (en sus sedes asignadas),
 > **quiero** consultar la bitácora de auditoría mediante filtros avanzados por persona, alumna, tipo de acción y rango de fechas,  
 > **para** atender solicitudes de derechos de acceso (ARCO) de apoderados que deseen conocer quién ha visualizado o modificado los datos de su hija.
 
@@ -25,7 +25,7 @@ assignees: ""
 > *Condiciones necesarias para validar que la historia está lista.*
 - [ ] **Escenario 1 (Filtrado de bitácora por alumna para derecho de acceso):** Dado un apoderado que ejerce formalmente su derecho de acceso sobre los datos de su hija, cuando el Directorio filtra la auditoría por el RUT de la alumna, entonces el sistema despliega el historial completo de accesos, modificaciones y consultas vinculadas a esa menor.
 - [ ] **Escenario 2 (Filtro por usuaria o voluntaria):** Dado un caso de sospecha de fuga de información o auditoría interna, cuando el Directorio filtra por el ID o correo de una voluntaria, entonces se listan todas las acciones ejecutadas por dicha cuenta en un rango de fechas.
-- [ ] **Escenario 3 (Auditoría reservada a la Directiva):** Dado un usuario del Equipo de Gestión, Tutora o Alumna, cuando abre su pantalla o sus Ajustes, entonces no encuentra el visor de auditoría; si una tutora o alumna lo invoca por la API, el sistema responde 403 y registra el intento como *acceso denegado*.
+- [ ] **Escenario 3 (Auditoría por rol y sede):** Directiva consulta el registro nacional; Gestión consulta los eventos de sus sedes asignadas. Tutora, Alumna y Comunicación no ven el visor; si invocan la RPC de consulta, se deniega y registra el intento.
 
 ---
 
@@ -37,5 +37,7 @@ assignees: ""
 ---
 
 ### 📝 Ajustes del MVP
-- En la app, la auditoría es **solo de la Directiva**; Gestión no la tiene en Ajustes (decidido el 2026-11-16, PR 8). La base (`consultar_auditoria`) acotaría a su sede una consulta de Gestión, pero la app no le da esa vista.
+- Ajuste RF-12 posterior al MVP: Gestión reutiliza el visor desde Ajustes, con el alcance por sede que ya garantiza `consultar_auditoria`.
 - La auditoría registra cambios, descargas y accesos denegados; no registra cada apertura de ficha (las "consultas" del escenario 1) (decidido el 2026-11-16).
+
+- Las solicitudes de acceso a archivos se registran antes de firmar URLs; no prueban que la descarga terminó. Los respaldos de autorización se vinculan al RUT de la alumna; las fotos se vinculan solo a la clase, no a las identidades de quienes aparecen.

@@ -8,8 +8,8 @@ import '../tutora/ajustes_tutora_screen.dart';
 /// Ajustes del Equipo de Gestión: los mismos de la Tutora, con la etiqueta de
 /// Gestión. Sus [accesos] los registra [GestionMobileScreen]: la clase de hoy,
 /// la gestión de la sede (justificativos, alertas, evidencias, tutoras, roles,
-/// calendario y voluntariado) y su trabajo como tutora. Los accesos, los datos
-/// de las alumnas, la exportación y la auditoría son de la Directiva.
+/// calendario, voluntariado y exportación) y su trabajo como tutora. Los accesos,
+/// la auditoría se limita a las sedes asignadas; la administración de alumnas sigue siendo de Directiva.
 class AjustesGestionScreen extends StatelessWidget {
   final SesionUsuario sesion;
   final VoluntariadoRepository? voluntariado;

@@ -1,5 +1,6 @@
 import 'package:ninas_pro_hub/config/ninaspro_theme.dart';
 import 'package:ninas_pro_hub/repositories/justificativos_repository.dart';
+import 'package:ninas_pro_hub/repositories/alumnas_repository.dart' show ArchivoAdjunto;
 
 import 'fake_clase_repository.dart';
 
@@ -53,6 +54,7 @@ class FakeJustificativosRepository implements JustificativosRepository {
     required String explicacion,
     required EstadoJustificativo estado,
     required bool porAlumna,
+    ArchivoAdjunto? adjunto,
     String alumnaNombre = 'Valentina Soto Morales',
     int numeroSesion = 4,
   }) {
@@ -70,6 +72,8 @@ class FakeJustificativosRepository implements JustificativosRepository {
       motivo: motivo,
       explicacion: explicacion.trim().isEmpty ? null : explicacion.trim(),
       estado: estado,
+      archivoAdjunto: adjunto == null ? null : '$claseId/$inscripcionId/respaldo.${adjunto.extension}',
+      tieneAdjunto: adjunto != null,
       enviadoPorAlumna: porAlumna,
       creadoEn: DateTime.now(),
     );
@@ -80,9 +84,14 @@ class FakeJustificativosRepository implements JustificativosRepository {
     required ClaseJustificable clase,
     required MotivoJustificativo motivo,
     required String explicacion,
+    ArchivoAdjunto? adjunto,
   }) async {
     final error = _validar(claseId: clase.claseId, inscripcionId: clase.inscripcionId, explicacion: explicacion);
     if (error != null) return error;
+    if (adjunto != null) {
+      final errorAdjunto = errorAdjuntoJustificativo(adjunto);
+      if (errorAdjunto != null) return Resultado.error(errorAdjunto);
+    }
     lista.insert(
       0,
       _nuevo(
@@ -92,6 +101,7 @@ class FakeJustificativosRepository implements JustificativosRepository {
         explicacion: explicacion,
         estado: EstadoJustificativo.pendiente,
         porAlumna: true,
+        adjunto: adjunto,
         numeroSesion: clase.numeroSesion,
       ),
     );
@@ -118,9 +128,14 @@ class FakeJustificativosRepository implements JustificativosRepository {
     required String inscripcionId,
     required MotivoJustificativo motivo,
     required String explicacion,
+    ArchivoAdjunto? adjunto,
   }) async {
     final error = _validar(claseId: claseId, inscripcionId: inscripcionId, explicacion: explicacion);
     if (error != null) return error;
+    if (adjunto != null) {
+      final errorAdjunto = errorAdjuntoJustificativo(adjunto);
+      if (errorAdjunto != null) return Resultado.error(errorAdjunto);
+    }
     final nombre = clase?.alumnas.where((a) => a.id == inscripcionId).firstOrNull?.nombre;
     lista.insert(
       0,
@@ -131,6 +146,7 @@ class FakeJustificativosRepository implements JustificativosRepository {
         explicacion: explicacion,
         estado: EstadoJustificativo.aceptado,
         porAlumna: false,
+        adjunto: adjunto,
         alumnaNombre: nombre ?? 'Alumna',
       ),
     );
@@ -153,6 +169,8 @@ class FakeJustificativosRepository implements JustificativosRepository {
         sedeNombre: j.sedeNombre,
         motivo: j.motivo,
         explicacion: j.explicacion,
+        archivoAdjunto: j.archivoAdjunto,
+        tieneAdjunto: j.tieneAdjunto,
         estado: estado,
         observacion: observacion,
         resueltoPor: 'Camila Sepúlveda Rivas',
@@ -176,6 +194,9 @@ class FakeJustificativosRepository implements JustificativosRepository {
     clase?.fijarJustificativo(j.claseId, j.inscripcionId, estado, motivo: j.motivo);
     return const Resultado.ok();
   }
+
+  @override
+  Future<Resultado<String>> urlAdjunto(String ruta) async => const Resultado.ok('https://example.test/respaldo');
 
   @override
   Future<Resultado<void>> eliminar(String id) async {

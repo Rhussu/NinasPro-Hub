@@ -165,6 +165,8 @@ void main() {
         usuaria: '  tutora ',
         tipo: TipoEventoAuditoria.accesoDenegado,
         rutAlumna: ' ',
+        limite: 51,
+        offset: 50,
       );
       expect(cuerpo(pedidos.single), {
         'p_desde': '2026-11-01',
@@ -172,6 +174,8 @@ void main() {
         'p_usuaria': 'tutora',
         'p_tipo': 'acceso_denegado',
         'p_rut': null,
+        'p_limite': 51,
+        'p_offset': 50,
       });
       expect(eventos.first.tipo, TipoEventoAuditoria.accesoDenegado);
       expect(eventos.first.detalle['recurso'], 'portal_alumna');
@@ -179,6 +183,24 @@ void main() {
         (eventos.last.tipo, eventos.last.usuariaNombre, eventos.last.descripcion),
         (TipoEventoAuditoria.modificacion, 'Sistema', ''),
       );
+    });
+
+    test('la consulta identifica el tipo acceso a archivo y lo envía como filtro (RF-12)', () async {
+      final repo = SupabaseReportesRepository(
+        cliente((_) => ok([
+          {
+            'id': 'archivo-1',
+            'fecha_hora': '2026-11-14T15:30:00+00:00',
+            'tipo': 'descarga_archivo',
+            'descripcion': 'Solicitó acceso a una foto de evidencia',
+            'detalle': {'bucket': 'evidencias', 'archivo_id': 'foto-1'},
+          },
+        ])),
+      );
+      final eventos = await repo.auditoria(tipo: TipoEventoAuditoria.descargaArchivo);
+      expect(cuerpo(pedidos.single)['p_tipo'], 'descarga_archivo');
+      expect(eventos.single.tipo, TipoEventoAuditoria.descargaArchivo);
+      expect(eventos.single.detalle['archivo_id'], 'foto-1');
     });
   });
 

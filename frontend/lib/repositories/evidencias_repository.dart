@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'auditoria_archivos.dart';
 import 'justificativos_repository.dart' show Resultado, fechaCorta;
 
 /// Foto de evidencia registrada en una clase (US-18, US-19)
@@ -159,10 +160,17 @@ class SupabaseEvidenciasRepository implements EvidenciasRepository {
         .order('subida_en', ascending: true);
     if (filas.isEmpty) return const [];
     final urls = <String, String>{};
+    // Registra una solicitud por foto. Si alguna falla, no se firma esa
+    // ruta, pero las demás fotos conservan el flujo de firma por lote.
+    final registradas = await Future.wait([
+      for (final f in filas) _registrarAcceso(f['archivo_url'] as String),
+    ]);
+    final rutas = registradas.whereType<String>().toList();
+    if (rutas.isEmpty) {
+      return [for (final f in filas) MapeoEvidencias.foto(f)];
+    }
     try {
-      final firmadas = await _client.storage.from(_bucket).createSignedUrlsResult([
-        for (final f in filas) f['archivo_url'] as String,
-      ], _duracionUrl);
+      final firmadas = await _client.storage.from(_bucket).createSignedUrlsResult(rutas, _duracionUrl);
       for (final u in firmadas.whereType<SignedUrlSuccess>()) {
         urls[u.path] = u.signedUrl;
       }
@@ -170,6 +178,16 @@ class SupabaseEvidenciasRepository implements EvidenciasRepository {
       // Sin URL se muestra la ficha de la foto sin la imagen
     }
     return [for (final f in filas) MapeoEvidencias.foto(f, url: urls[f['archivo_url']])];
+  }
+
+  Future<String?> _registrarAcceso(String ruta) async {
+    try {
+      await registrarDescargaArchivo(_client, bucket: _bucket, ruta: ruta);
+      return ruta;
+    } catch (_) {
+      // No se pide URL si la auditoría falla o rechaza el acceso.
+      return null;
+    }
   }
 
   @override

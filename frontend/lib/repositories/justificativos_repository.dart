@@ -1,8 +1,12 @@
+import 'dart:math';
+
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config/ninaspro_theme.dart';
 import '../models/hub_models.dart';
+import 'alumnas_repository.dart' show ArchivoAdjunto;
+import 'auditoria_archivos.dart';
 import 'clase_repository.dart' show MapeoClase;
 
 export '../models/hub_models.dart' show EstadoJustificativo, MotivoJustificativo;
@@ -40,6 +44,9 @@ class JustificativoDetalle {
   final String sedeNombre;
   final MotivoJustificativo motivo;
   final String? explicacion;
+  /// Ruta privada; solo se devuelve a quienes pueden abrir el respaldo.
+  final String? archivoAdjunto;
+  final bool tieneAdjunto;
 
   final EstadoJustificativo estado;
   final String? observacion;
@@ -64,6 +71,8 @@ class JustificativoDetalle {
     required this.sedeNombre,
     required this.motivo,
     this.explicacion,
+    this.archivoAdjunto,
+    this.tieneAdjunto = false,
     required this.estado,
     this.observacion,
     this.resueltoPor,
@@ -128,6 +137,7 @@ abstract class JustificativosRepository {
     required ClaseJustificable clase,
     required MotivoJustificativo motivo,
     required String explicacion,
+    ArchivoAdjunto? adjunto,
   });
 
   /// Gestión registra el aviso de la apoderada: queda aprobado (US-16)
@@ -136,7 +146,11 @@ abstract class JustificativosRepository {
     required String inscripcionId,
     required MotivoJustificativo motivo,
     required String explicacion,
+    ArchivoAdjunto? adjunto,
   });
+
+  /// Registra el acceso y obtiene una URL temporal para un respaldo privado.
+  Future<Resultado<String>> urlAdjunto(String ruta);
 
   /// Gestión aprueba o rechaza un pendiente; el rechazo lleva observación (US-37)
   Future<Resultado<void>> resolver(String id, {required bool aprobar, String? observacion});
@@ -165,6 +179,8 @@ class MapeoJustificativos {
     sedeNombre: f['sede_nombre'] as String? ?? '',
     motivo: MotivoJustificativo.desdeDb(f['motivo']) ?? MotivoJustificativo.otro,
     explicacion: f['explicacion'] as String?,
+    archivoAdjunto: f['archivo_adjunto_url'] as String?,
+    tieneAdjunto: f['tiene_adjunto'] == true || f['archivo_adjunto_url'] != null,
     estado: EstadoJustificativo.desdeDb(f['estado']) ?? EstadoJustificativo.pendiente,
     observacion: f['observacion_resolucion'] as String?,
     resueltoPor: f['resuelto_por_nombre'] as String?,
@@ -186,6 +202,10 @@ class MapeoJustificativos {
   );
 }
 
+/// Mismas extensiones y límite del bucket privado; el servidor vuelve a validar.
+String? errorAdjuntoJustificativo(ArchivoAdjunto archivo) =>
+    archivo.bytes.isEmpty ? 'El respaldo está vacío.' : archivo.error;
+
 const _mensajeError = 'No pudimos guardar el justificativo. Inténtalo nuevamente.';
 
 class SupabaseJustificativosRepository implements JustificativosRepository {
@@ -205,16 +225,25 @@ class SupabaseJustificativosRepository implements JustificativosRepository {
     return [for (final f in filas.cast<Map<String, dynamic>>()) MapeoJustificativos.clase(f)];
   }
 
+  static const _bucket = 'justificativos';
+
   @override
   Future<Resultado<void>> enviar({
     required ClaseJustificable clase,
     required MotivoJustificativo motivo,
     required String explicacion,
-  }) => _rpc('enviar_justificativo', {
-    'p_clase_id': clase.claseId,
-    'p_motivo': motivo.name,
-    'p_explicacion': explicacion.trim(),
-  });
+    ArchivoAdjunto? adjunto,
+  }) => _guardarConAdjunto(
+    'enviar_justificativo',
+    claseId: clase.claseId,
+    inscripcionId: clase.inscripcionId,
+    adjunto: adjunto,
+    params: {
+      'p_clase_id': clase.claseId,
+      'p_motivo': motivo.name,
+      'p_explicacion': explicacion.trim(),
+    },
+  );
 
   @override
   Future<Resultado<void>> registrar({
@@ -222,12 +251,71 @@ class SupabaseJustificativosRepository implements JustificativosRepository {
     required String inscripcionId,
     required MotivoJustificativo motivo,
     required String explicacion,
-  }) => _rpc('registrar_justificativo', {
-    'p_clase_id': claseId,
-    'p_inscripcion_id': inscripcionId,
-    'p_motivo': motivo.name,
-    'p_explicacion': explicacion.trim(),
-  });
+    ArchivoAdjunto? adjunto,
+  }) => _guardarConAdjunto(
+    'registrar_justificativo',
+    claseId: claseId,
+    inscripcionId: inscripcionId,
+    adjunto: adjunto,
+    params: {
+      'p_clase_id': claseId,
+      'p_inscripcion_id': inscripcionId,
+      'p_motivo': motivo.name,
+      'p_explicacion': explicacion.trim(),
+    },
+  );
+
+  Future<Resultado<void>> _guardarConAdjunto(
+    String funcion, {
+    required String claseId,
+    required String inscripcionId,
+    required ArchivoAdjunto? adjunto,
+    required Map<String, Object?> params,
+  }) async {
+    if (adjunto == null) return _rpc(funcion, params);
+    final error = errorAdjuntoJustificativo(adjunto);
+    if (error != null) return Resultado.error(error);
+
+    String? ruta;
+    try {
+      // Nombre opaco, sin RUT, nombre original ni datos médicos.
+      final random = Random.secure();
+      final id = List.generate(16, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+      ruta = '$claseId/$inscripcionId/$id.${adjunto.extension}';
+      await _client.storage.from(_bucket).uploadBinary(
+        ruta,
+        adjunto.bytes,
+        fileOptions: FileOptions(contentType: adjunto.tipo, upsert: false),
+      );
+      final resultado = await _rpc(funcion, {...params, 'p_archivo_adjunto': ruta});
+      if (!resultado.ok) await _limpiarAdjunto(ruta);
+      return resultado;
+    } catch (_) {
+      if (ruta != null) await _limpiarAdjunto(ruta);
+      return const Resultado.error('No pudimos subir o guardar el respaldo. Inténtalo nuevamente.');
+    }
+  }
+
+  Future<void> _limpiarAdjunto(String ruta) async {
+    try {
+      // Mejor esfuerzo. RLS impide borrar un respaldo ya vinculado, incluso
+      // si se perdió la respuesta de la RPC después de que esta guardó.
+      await _client.storage.from(_bucket).remove([ruta]);
+    } catch (_) {
+      // Un huérfano no es legible; se depura mediante mantenimiento de Storage.
+    }
+  }
+
+  @override
+  Future<Resultado<String>> urlAdjunto(String ruta) async {
+    try {
+      await registrarDescargaArchivo(_client, bucket: _bucket, ruta: ruta);
+      final url = await _client.storage.from(_bucket).createSignedUrl(ruta, 300);
+      return Resultado.ok(url);
+    } catch (_) {
+      return const Resultado.error('No pudimos abrir el respaldo o no tienes permiso.');
+    }
+  }
 
   @override
   Future<Resultado<void>> resolver(String id, {required bool aprobar, String? observacion}) =>
@@ -242,6 +330,8 @@ class SupabaseJustificativosRepository implements JustificativosRepository {
       return const Resultado.ok();
     } on PostgrestException catch (e) {
       return Resultado.error(_mensaje(e));
+    } catch (_) {
+      return const Resultado.error(_mensajeError);
     }
   }
 
