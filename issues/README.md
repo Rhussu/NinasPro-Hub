@@ -85,4 +85,6 @@ Las historias afectadas tienen al final una sección *Ajustes del MVP* con el de
 - **Alertas de deserción:** 3 inasistencias seguidas, sin niveles de riesgo (US-39, US-40).
 - **Navegación:** la pantalla principal de cada rol es un resumen con accesos rápidos; **Ajustes** llega a todo lo que el rol puede ver o hacer, con las mismas vistas.
 - **Encuesta mensual (US-41, US-42, agregadas el 2026-12-07):** se abre sola el día 25 por 14 días, con las mismas 10 preguntas cada mes. Los resultados los ve solo el Equipo de Gestión de la sede.
+- **Inicio de Tutora y Gestión (2026-12-07):** el banner anuncia la clase del día y, desde el día siguiente, la próxima, aunque esté suspendida (con la etiqueta «Suspendida»). El pase de lista, las fotos y los ejercicios siguen en la última clase hasta que llegue la siguiente.
+- **Cronograma de la alumna (2026-12-07):** una clase suspendida se ve atenuada, con el tema tachado y el motivo destacado.
 - **Fuera del MVP:** US-36 (adjuntos).

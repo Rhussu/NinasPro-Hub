@@ -40,3 +40,5 @@ assignees: ""
 - La encuesta del mes se abre sola el **día 25** en cada curso vigente y dura **14 días** (hasta el día 8 del mes siguiente). Se crea la primera vez que una alumna del curso abre su portal en ese plazo; no necesita tareas programadas.
 - Todos los meses tiene las **mismas 10 preguntas**, para poder comparar: 8 de escala 1 a 5 con su etiqueta (la primera con emojis), una con la opción «no aplica» y 2 abiertas opcionales. Cada pregunta de escala admite un comentario opcional de hasta 500 caracteres.
 - El aviso aparece bajo el saludo del portal y en *Ajustes → Encuesta mensual* mientras la encuesta está abierta y sin responder. Si falta una escala, se indica cuál antes de enviar.
+- Al enviar con escalas sin responder, la pantalla sube a la primera que falta; el aviso se actualiza al responderlas y desaparece al completarlas.
+- Las respuestas no se guardan a medias: salir con algo respondido o escrito pide confirmación («¿Salir sin enviar la encuesta?»). Si la encuesta cierra sin enviarse, no cuenta como respondida.

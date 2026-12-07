@@ -33,3 +33,8 @@ assignees: ""
 - [ ] Frontend / UI: Formulario móvil compacto con contadores de ejercicios y toggle de participación activa para alumnas presentes.
 - [ ] Backend / Lógica: Inserción y actualización en tabla `participacion_clase` con validación de estado presente previo.
 - [ ] Pruebas mínimas: TC-13 (Verificación de que solo las alumnas presentes admiten registro de participación).
+
+---
+
+### 📝 Ajustes del MVP (2026-12-07)
+- Salir del formulario con cambios sin guardar pide confirmación («¿Descartar los cambios?»): «No» se queda en la pantalla; «Sí» sale y vuelve a lo último guardado.
