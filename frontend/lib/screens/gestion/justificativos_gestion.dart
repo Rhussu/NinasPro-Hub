@@ -4,6 +4,8 @@ import '../../config/ninaspro_colors.dart';
 import '../../config/ninaspro_theme.dart';
 import '../../models/hub_models.dart';
 import '../../repositories/justificativos_repository.dart';
+import '../../repositories/alumnas_repository.dart' show ArchivoAdjunto;
+import 'adjunto_justificativo.dart';
 import '../tutora/clase_sesion_controller.dart';
 
 /// Aviso de minimización de datos de salud junto a la explicación (RB-8)
@@ -20,8 +22,9 @@ class BandejaJustificativosController extends ChangeNotifier {
 
   /// Se llama tras aprobar, registrar o eliminar: la asistencia de la clase cambió
   final Future<void> Function()? alCambiarAsistencia;
+  final bool permiteAdjuntos;
 
-  BandejaJustificativosController(this.repository, {this.alCambiarAsistencia});
+  BandejaJustificativosController(this.repository, {this.alCambiarAsistencia, this.permiteAdjuntos = true});
 
   List<JustificativoDetalle> todos = const [];
   bool cargando = true;
@@ -84,8 +87,9 @@ class BandejaJustificativosController extends ChangeNotifier {
     required String inscripcionId,
     required MotivoJustificativo motivo,
     required String explicacion,
+    ArchivoAdjunto? adjunto,
   }) => _tras(
-    repository.registrar(claseId: claseId, inscripcionId: inscripcionId, motivo: motivo, explicacion: explicacion),
+    repository.registrar(claseId: claseId, inscripcionId: inscripcionId, motivo: motivo, explicacion: explicacion, adjunto: adjunto),
   );
 }
 
@@ -214,7 +218,7 @@ class SeccionJustificativos extends StatelessWidget {
             else
               for (final j in lista)
                 Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.only(bottom: 16),
                   child: TarjetaJustificativo(justificativo: j, controller: controller, conSede: sedes.length > 1),
                 ),
           ],
@@ -299,9 +303,21 @@ class TarjetaJustificativo extends StatelessWidget {
               style: TextStyle(fontSize: 11.5, color: secundario),
             ),
             if (j.explicacion != null) ...[
+              const Divider(height: 24),
+              const Text(
+                'Mensaje de justificación',
+                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 4),
+              Text('"${j.explicacion}"', style: const TextStyle(fontSize: 13.5)),
               const SizedBox(height: 8),
-              Text('"${j.explicacion}"', style: const TextStyle(fontSize: 12.5, fontStyle: FontStyle.italic)),
             ],
+            if (j.archivoAdjunto != null && controller.permiteAdjuntos)
+              BotonAbrirAdjuntoJustificativo(repository: controller.repository, ruta: j.archivoAdjunto!)
+            else if (j.tieneAdjunto)
+              const Text('Respaldo reservado a Gestión de la sede.', style: TextStyle(fontSize: 12))
+            else
+              Text('Sin respaldo adjunto.', style: TextStyle(fontSize: 12, color: secundario)),
             if (j.observacion != null) ...[
               const SizedBox(height: 8),
               Text(
@@ -309,19 +325,21 @@ class TarjetaJustificativo extends StatelessWidget {
                 style: TextStyle(fontSize: 12, color: secundario, fontWeight: FontWeight.w600),
               ),
             ],
-            const SizedBox(height: 8),
+            if (!j.tieneAdjunto || controller.permiteAdjuntos)
+              const Divider(height: 24),
             Wrap(
               alignment: WrapAlignment.end,
               spacing: 6,
               runSpacing: 6,
               children: [
+                if (!j.tieneAdjunto || controller.permiteAdjuntos)
                 TextButton.icon(
                   style: TextButton.styleFrom(foregroundColor: NinasProColors.error700),
                   onPressed: () => _eliminar(context),
                   icon: const Icon(Icons.delete_outline_rounded, size: 16),
                   label: const Text('Eliminar'),
                 ),
-                if (j.estado == EstadoJustificativo.pendiente)
+                if (j.estado == EstadoJustificativo.pendiente && (!j.tieneAdjunto || controller.permiteAdjuntos))
                   FilledButton.tonalIcon(
                     style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8)),
                     onPressed: () => mostrarModalResolverJustificativo(context, controller, j),
@@ -472,6 +490,8 @@ Future<void> mostrarModalResolverJustificativo(
                         const SizedBox(height: 6),
                         Text('"${j.explicacion}"', style: const TextStyle(fontSize: 12, fontStyle: FontStyle.italic)),
                       ],
+                      if (j.archivoAdjunto != null && controller.permiteAdjuntos)
+                        BotonAbrirAdjuntoJustificativo(repository: controller.repository, ruta: j.archivoAdjunto!),
                     ],
                   ),
                 ),
@@ -596,6 +616,8 @@ Future<void> mostrarModalRegistrarJustificativo(
   MotivoJustificativo? motivo;
   String? error;
   var guardando = false;
+  var seleccionando = false;
+  ArchivoAdjunto? adjunto;
   var cargandoAlumnas = false;
 
   final campo = BoxDecoration(
@@ -641,6 +663,7 @@ Future<void> mostrarModalRegistrarJustificativo(
         }
 
         Future<void> guardar() async {
+          if (guardando || seleccionando || cargandoAlumnas) return;
           final insc = inscripcionId;
           if (insc == null) return setModal(() => error = 'Elige a la alumna.');
           if (motivo == null) return setModal(() => error = 'Elige el motivo de la inasistencia.');
@@ -651,11 +674,22 @@ Future<void> mostrarModalRegistrarJustificativo(
             guardando = true;
             error = null;
           });
+          // Directiva no ofrece adjuntos en su formulario: no le pedimos
+          // confirmar una opción que no puede seleccionar.
+          if (controller.permiteAdjuntos && adjunto == null) {
+            final confirmado = await confirmarJustificativoSinRespaldo(ctx, registroGestion: true);
+            if (!ctx.mounted) return;
+            if (!confirmado) {
+              setModal(() => guardando = false);
+              return;
+            }
+          }
           final r = await controller.registrar(
             claseId: sesionId,
             inscripcionId: insc,
             motivo: motivo!,
             explicacion: detalleCtrl.text,
+            adjunto: adjunto,
           );
           if (!ctx.mounted) return;
           if (!r.ok) {
@@ -680,7 +714,7 @@ Future<void> mostrarModalRegistrarJustificativo(
                 const Text('Ingresar Justificativo', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
                 const SizedBox(height: 6),
                 Text(
-                  'Para avisos de la apoderada: se registra aprobado y la asistencia de esa clase queda Justificada, '
+                  'Para avisos recibidos por correo, teléfono u otro medio: se registra aprobado y la asistencia de esa clase queda Justificada, '
                   'también si la clase aún no se realiza.',
                   style: TextStyle(fontSize: 12, color: isDark ? NinasProColors.neutral300 : NinasProColors.neutral500),
                 ),
@@ -706,12 +740,13 @@ Future<void> mostrarModalRegistrarJustificativo(
                             ),
                           ),
                       ],
-                      onChanged: (v) {
+                      onChanged: guardando || seleccionando || cargandoAlumnas ? null : (v) {
                         if (v == null || v == sesionId) return;
                         setModal(() {
                           sesionId = v;
                           alumnas = null;
                           inscripcionId = null;
+                          adjunto = null;
                           error = null;
                         });
                       },
@@ -748,7 +783,10 @@ Future<void> mostrarModalRegistrarJustificativo(
                               ),
                             ),
                         ],
-                        onChanged: (v) => setModal(() => inscripcionId = v),
+                        onChanged: guardando || seleccionando ? null : (v) => setModal(() {
+                          inscripcionId = v;
+                          adjunto = null;
+                        }),
                       ),
                     ),
                   ),
@@ -769,6 +807,14 @@ Future<void> mostrarModalRegistrarJustificativo(
                     hintText: 'Ej: La apoderada avisó por teléfono que no podrá asistir…',
                   ),
                 ),
+                if (controller.permiteAdjuntos)
+                  SelectorAdjuntoJustificativo(
+                    key: ValueKey('$sesionId/$inscripcionId'),
+                    adjunto: adjunto,
+                    ocupado: guardando || cargandoAlumnas || inscripcionId == null,
+                    onCambiar: (a) => setModal(() => adjunto = a),
+                    onSeleccionando: (v) => setModal(() => seleccionando = v),
+                  ),
                 if (error != null) ...[
                   const SizedBox(height: 10),
                   Text(
@@ -782,7 +828,7 @@ Future<void> mostrarModalRegistrarJustificativo(
                   height: 48,
                   child: FilledButton.icon(
                     style: NinasProTheme.brandButton,
-                    onPressed: guardando || (alumnas?.isEmpty ?? true) ? null : guardar,
+                    onPressed: guardando || seleccionando || cargandoAlumnas || (alumnas?.isEmpty ?? true) ? null : guardar,
                     icon: const Icon(Icons.check_rounded, size: 18),
                     label: const Text('Registrar y Aprobar'),
                   ),

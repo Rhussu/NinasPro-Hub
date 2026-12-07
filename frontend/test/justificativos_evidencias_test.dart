@@ -8,6 +8,7 @@ import 'package:http/testing.dart';
 import 'package:image/image.dart' as img;
 import 'package:ninas_pro_hub/config/ninaspro_theme.dart';
 import 'package:ninas_pro_hub/repositories/clase_repository.dart';
+import 'package:ninas_pro_hub/repositories/alumnas_repository.dart' show ArchivoAdjunto;
 import 'package:ninas_pro_hub/repositories/evidencias_repository.dart';
 import 'package:ninas_pro_hub/repositories/justificativos_repository.dart';
 import 'package:ninas_pro_hub/screens/tutora/clase_sesion_controller.dart';
@@ -76,6 +77,7 @@ void main() {
       expect(j.estado, EstadoJustificativo.rechazado);
       expect(j.estado.label, 'Rechazado');
       expect(j.observacion, 'Falta la constancia');
+      expect(j.explicacion, 'Paro de micros');
       expect(j.enviadoPorAlumna, isTrue);
     });
 
@@ -133,6 +135,105 @@ void main() {
         'p_motivo': 'salud',
         'p_explicacion': 'Control médico',
       });
+    });
+
+    final pdf = ArchivoAdjunto(nombre: 'respaldo.pdf', bytes: Uint8List.fromList([1, 2, 3]));
+    final claseRF8 = MapeoJustificativos.clase({
+      'clase_id': 'clase-5',
+      'inscripcion_id': 'insc-1',
+      'numero_sesion': 5,
+      'fecha': '2026-11-28',
+      'curso_nombre': 'PCB',
+    });
+
+    test('alumna sube el PDF y envía la ruta privada en la RPC', () async {
+      final repo = SupabaseJustificativosRepository(
+        cliente((r) => r.url.path.startsWith('/storage') ? ok({'Key': 'justificativos/x'}) : ok({'id': 'just-2'})),
+      );
+      final resultado = await repo.enviar(
+        clase: claseRF8,
+        motivo: MotivoJustificativo.otro,
+        explicacion: 'Aviso',
+        adjunto: pdf,
+      );
+      expect(resultado.ok, isTrue);
+      expect(pedidos.length, 2);
+      final ruta = pedidos.first.url.path.substring('/storage/v1/object/justificativos/'.length);
+      expect(ruta, matches(RegExp(r'^clase-5/insc-1/[0-9a-f]{32}[.]pdf$')));
+      expect(pedidos.first.body, contains('application/pdf'));
+      expect(pedidos.last.url.path, '/rest/v1/rpc/enviar_justificativo');
+      expect(jsonDecode(pedidos.last.body), containsPair('p_archivo_adjunto', ruta));
+    });
+
+    test('Gestión sube una fotografía al registrar manualmente', () async {
+      final repo = SupabaseJustificativosRepository(
+        cliente((r) => r.url.path.startsWith('/storage') ? ok({'Key': 'justificativos/x'}) : ok({'id': 'just-2'})),
+      );
+      final resultado = await repo.registrar(
+        claseId: 'clase-3',
+        inscripcionId: 'insc-2',
+        motivo: MotivoJustificativo.otro,
+        explicacion: 'Correo',
+        adjunto: ArchivoAdjunto(nombre: 'constancia.PNG', bytes: Uint8List(10)),
+      );
+      expect(resultado.ok, isTrue);
+      expect(pedidos.first.url.path, matches(RegExp(r'/justificativos/clase-3/insc-2/[0-9a-f]{32}[.]png$')));
+      expect(pedidos.first.body, contains('image/png'));
+      expect(pedidos.last.url.path, '/rest/v1/rpc/registrar_justificativo');
+      expect(jsonDecode(pedidos.last.body), containsPair('p_inscripcion_id', 'insc-2'));
+      expect(jsonDecode(pedidos.last.body)['p_archivo_adjunto'], endsWith('.png'));
+    });
+
+    test('rechaza extensiones, archivo vacío y exceso de tamaño antes de subir', () async {
+      final repo = SupabaseJustificativosRepository(cliente((_) => ok({})));
+      for (final adjunto in [
+        ArchivoAdjunto(nombre: 'mal.exe', bytes: Uint8List(1)),
+        ArchivoAdjunto(nombre: 'vacio.pdf', bytes: Uint8List(0)),
+        ArchivoAdjunto(nombre: 'grande.jpg', bytes: Uint8List(ArchivoAdjunto.tamanoMaximo + 1)),
+      ]) {
+        final resultado = await repo.enviar(clase: claseRF8, motivo: MotivoJustificativo.otro, explicacion: 'Aviso', adjunto: adjunto);
+        expect(resultado.ok, isFalse);
+      }
+      expect(pedidos, isEmpty);
+    });
+
+    test('si se rechaza el registro, intenta limpiar el objeto no vinculado', () async {
+      final repo = SupabaseJustificativosRepository(cliente((r) =>
+        r.url.path.startsWith('/storage')
+          ? ok(r.method == 'DELETE' ? [] : {'Key': 'justificativos/x'})
+          : error(409, '23505', 'Ya hay un justificativo pendiente para esa clase.'),
+      ));
+      final resultado = await repo.enviar(clase: claseRF8, motivo: MotivoJustificativo.otro, explicacion: 'Aviso', adjunto: pdf);
+      expect(resultado.ok, isFalse);
+      expect(pedidos.last.method, 'DELETE');
+      expect(pedidos.length, 3);
+    });
+
+    test('registra acceso antes de firmar URL y no firma ante negativa', () async {
+      const ruta = 'clase-3/insc-1/respaldo.pdf';
+      final repo = SupabaseJustificativosRepository(cliente((r) =>
+        r.url.path.startsWith('/storage')
+          ? ok({'signedURL': '/object/sign/justificativos/$ruta?token=t'})
+          : ok({'ok': true}),
+      ));
+      expect((await repo.urlAdjunto(ruta)).valor, contains('token=t'));
+      expect(pedidos.first.url.path, '/rest/v1/rpc/registrar_descarga_archivo');
+      expect(jsonDecode(pedidos.first.body), {'p_bucket': 'justificativos', 'p_ruta': ruta});
+      expect(pedidos.last.url.path, '/storage/v1/object/sign/justificativos/$ruta');
+      expect(jsonDecode(pedidos.last.body), containsPair('expiresIn', 300));
+
+      final sinPermiso = SupabaseJustificativosRepository(cliente((_) => error(403, '42501', 'Denegado')));
+      expect((await sinPermiso.urlAdjunto(ruta)).ok, isFalse);
+      expect(pedidos.length, 1);
+    });
+
+    test('mapea ruta y presencia de respaldo incluso si la ruta está reservada', () {
+      final j = MapeoJustificativos.detalle({...filaDetalle, 'archivo_adjunto_url': 'c/i/x.pdf', 'tiene_adjunto': true});
+      expect(j.archivoAdjunto, 'c/i/x.pdf');
+      expect(j.tieneAdjunto, isTrue);
+      final reservado = MapeoJustificativos.detalle({...filaDetalle, 'tiene_adjunto': true});
+      expect(reservado.archivoAdjunto, isNull);
+      expect(reservado.tieneAdjunto, isTrue);
     });
 
     test('Gestión registra el aviso y recibe el mensaje de la base si ya hay uno pendiente', () async {

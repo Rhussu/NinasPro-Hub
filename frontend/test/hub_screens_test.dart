@@ -6,7 +6,10 @@ import 'package:ninas_pro_hub/config/ninaspro_theme.dart';
 import 'package:ninas_pro_hub/repositories/alumnas_repository.dart' show ArchivoAdjunto;
 import 'package:ninas_pro_hub/repositories/evidencias_repository.dart';
 import 'package:ninas_pro_hub/repositories/justificativos_repository.dart';
-import 'package:ninas_pro_hub/screens/gestion/justificativos_gestion.dart' show avisoPrivacidadJustificativo;
+import 'package:ninas_pro_hub/screens/gestion/justificativos_gestion.dart'
+    show avisoPrivacidadJustificativo, BandejaJustificativosController, mostrarModalRegistrarJustificativo;
+import 'package:ninas_pro_hub/screens/alumna/justificativos_alumna.dart' show mostrarModalJustificarFalta;
+import 'package:ninas_pro_hub/screens/tutora/clase_sesion_controller.dart' show ClaseSesionController;
 import 'package:ninas_pro_hub/services/compresion_imagen.dart' as compresion;
 import 'package:ninas_pro_hub/services/selector_archivos.dart' as selector;
 import 'package:ninas_pro_hub/models/sesion_usuario.dart';
@@ -41,6 +44,7 @@ void main() {
     late FakeJustificativosRepository justificativos;
     late FakeEvidenciasRepository evidencias;
     final elegirFotoOriginal = selector.elegirFoto;
+    final elegirArchivoOriginal = selector.elegirArchivo;
     final comprimirOriginal = compresion.comprimirFoto;
 
     setUp(() {
@@ -53,6 +57,7 @@ void main() {
 
     tearDown(() {
       selector.elegirFoto = elegirFotoOriginal;
+      selector.elegirArchivo = elegirArchivoOriginal;
       compresion.comprimirFoto = comprimirOriginal;
       return clase.cerrar();
     });
@@ -443,29 +448,153 @@ void main() {
       expect(find.textContaining('Clase #4 · '), findsOneWidget); // por defecto, la de hoy
       expect(find.text('Transporte / Clima'), findsOneWidget);
       expect(find.text(avisoPrivacidadJustificativo), findsOneWidget);
-      expect(find.text('Adjuntar respaldo'), findsNothing); // solo texto, sin archivos
+      expect(find.text('Adjuntar respaldo'), findsOneWidget);
 
+      await tester.ensureVisible(find.text('Enviar Justificativo'));
       await tester.tap(find.text('Enviar Justificativo'));
       await tester.pumpAndSettle();
       expect(find.text('Elige el motivo de tu inasistencia.'), findsOneWidget);
       await tester.tap(find.text('Transporte / Clima'));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Enviar Justificativo'));
       await tester.tap(find.text('Enviar Justificativo'));
       await tester.pumpAndSettle();
       expect(find.text('Cuéntanos brevemente qué pasó.'), findsOneWidget);
 
       await tester.enterText(find.byType(TextField), 'No hay micro por el paro');
+
+      // Si el navegador cancela la selección, no se envía texto por accidente.
+      selector.elegirArchivo = (_) async => null;
+      await tester.ensureVisible(find.text('Adjuntar respaldo'));
+      await tester.tap(find.text('Adjuntar respaldo'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('No se seleccionó ningún archivo'), findsOneWidget);
+      final enviar = find.ancestor(
+        of: find.text('Enviar Justificativo'),
+        matching: find.byWidgetPredicate((widget) => widget is FilledButton),
+      );
+      expect(tester.widget<FilledButton>(enviar).onPressed, isNull);
+      expect(justificativos.lista, isEmpty);
+      await tester.ensureVisible(find.text('Continuar sin respaldo'));
+      await tester.tap(find.text('Continuar sin respaldo'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilledButton>(enviar).onPressed, isNotNull);
+
+      // Un segundo intento correcto muestra el nombre y vuelve a habilitar el envío.
+      selector.elegirArchivo = (_) async => ArchivoAdjunto(nombre: 'respaldo.pdf', bytes: Uint8List(5));
+      await tester.ensureVisible(find.text('Adjuntar respaldo'));
+      await tester.tap(find.text('Adjuntar respaldo'));
+      await tester.pumpAndSettle();
+      expect(find.text('respaldo.pdf'), findsOneWidget);
+      expect(find.text('Cambiar respaldo'), findsOneWidget);
+      expect(find.text('Archivo seleccionado: se guardará al enviar.'), findsOneWidget);
+      await tester.ensureVisible(find.text('Enviar Justificativo'));
       await tester.tap(find.text('Enviar Justificativo'));
       await tester.pumpAndSettle();
 
+      expect(find.text('¿Continuar sin respaldo adjunto?'), findsNothing);
       expect(find.textContaining('Justificativo enviado'), findsOneWidget);
       final enviado = justificativos.lista.single;
       expect((enviado.claseId, enviado.motivo, enviado.estado), ('clase-4', MotivoJustificativo.transporte, EstadoJustificativo.pendiente));
+      expect(enviado.archivoAdjunto, endsWith('.pdf'));
+      expect(find.text('Mensaje de justificación'), findsOneWidget);
+      expect(find.text('No hay micro por el paro'), findsOneWidget);
+      expect(find.text('Ver respaldo adjunto'), findsOneWidget);
       expect(find.text('PENDIENTE'), findsOneWidget);
 
       // Una clase suspendida lo indica en el cronograma, sin estado de asistencia
       await tester.scrollUntilVisible(find.textContaining('Suspendida: Feriado'), 200, scrollable: find.byType(Scrollable).first);
       expect(find.textContaining('Suspendida: Feriado'), findsOneWidget);
+    });
+
+    testWidgets('Alumna confirma expresamente el envío sin adjunto', (tester) async {
+      tester.view.physicalSize = const Size(420, 1200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      justificativos.clases.add(claseJustificable(3, asistencia: EstadoAsistencia.ausente));
+      await tester.pumpWidget(createTestApp(Scaffold(
+        body: Builder(
+          builder: (ctx) => TextButton(
+            onPressed: () => mostrarModalJustificarFalta(ctx, justificativos),
+            child: const Text('Abrir formulario'),
+          ),
+        ),
+      )));
+      await tester.tap(find.text('Abrir formulario'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Salud'));
+      await tester.enterText(find.byType(TextField), 'Aviso sin constancia.');
+      await tester.ensureVisible(find.text('Enviar Justificativo'));
+      await tester.tap(find.text('Enviar Justificativo'));
+      await tester.pumpAndSettle();
+      expect(find.text('¿Continuar sin respaldo adjunto?'), findsOneWidget);
+      expect(justificativos.lista, isEmpty);
+
+      await tester.tap(find.text('Volver al formulario'));
+      await tester.pumpAndSettle();
+      expect(find.text('Aviso sin constancia.'), findsOneWidget);
+      expect(justificativos.lista, isEmpty);
+      await tester.ensureVisible(find.text('Enviar Justificativo'));
+      await tester.tap(find.text('Enviar Justificativo'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Enviar sin respaldo'));
+      await tester.pumpAndSettle();
+
+      expect(justificativos.lista.single.estado, EstadoJustificativo.pendiente);
+      expect(justificativos.lista.single.archivoAdjunto, isNull);
+      expect(justificativos.lista.single.explicacion, 'Aviso sin constancia.');
+      expect(find.text('¿Continuar sin respaldo adjunto?'), findsNothing);
+      expect(find.textContaining('Justificativo enviado'), findsOneWidget);
+    });
+
+    testWidgets('Gestión confirma expresamente el registro sin adjunto', (tester) async {
+      tester.view.physicalSize = const Size(420, 1400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      clase.perfilId = 'perfil-camila';
+      final sesion = ClaseSesionController(repository: clase);
+      final bandeja = BandejaJustificativosController(justificativos);
+      addTearDown(sesion.dispose);
+      addTearDown(bandeja.dispose);
+
+      await tester.pumpWidget(createTestApp(Scaffold(
+        body: Builder(
+          builder: (ctx) => TextButton(
+            onPressed: () => mostrarModalRegistrarJustificativo(ctx, bandeja, sesion),
+            child: const Text('Abrir formulario'),
+          ),
+        ),
+      )));
+      await esperar(tester, sesion.cargar());
+      await tester.tap(find.text('Abrir formulario'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Salud'));
+      await tester.enterText(find.byType(TextField), 'Aviso recibido por teléfono.');
+      await tester.ensureVisible(find.text('Registrar y Aprobar'));
+      await tester.tap(find.text('Registrar y Aprobar'));
+      await tester.pumpAndSettle();
+      expect(find.text('¿Continuar sin respaldo adjunto?'), findsOneWidget);
+      expect(justificativos.lista, isEmpty);
+
+      await tester.tap(find.text('Volver al formulario'));
+      await tester.pumpAndSettle();
+      expect(find.text('Aviso recibido por teléfono.'), findsOneWidget);
+      expect(justificativos.lista, isEmpty);
+      await tester.ensureVisible(find.text('Registrar y Aprobar'));
+      await tester.tap(find.text('Registrar y Aprobar'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Registrar sin respaldo'));
+      await tester.pumpAndSettle();
+
+      expect(justificativos.lista.single.estado, EstadoJustificativo.aceptado);
+      expect(justificativos.lista.single.archivoAdjunto, isNull);
+      expect(justificativos.lista.single.explicacion, 'Aviso recibido por teléfono.');
+      expect(find.text('¿Continuar sin respaldo adjunto?'), findsNothing);
+      expect(find.textContaining('Justificativo registrado y aprobado'), findsOneWidget);
     });
 
     testWidgets('GestionMobileScreen main page shows pending justifications and alerts (US-37, US-39)', (WidgetTester tester) async {
@@ -478,6 +607,7 @@ void main() {
         clase: claseJustificable(3, asistencia: EstadoAsistencia.ausente),
         motivo: MotivoJustificativo.salud,
         explicacion: 'Control médico',
+        adjunto: ArchivoAdjunto(nombre: 'constancia.pdf', bytes: Uint8List(5)),
       );
       evidencias.listaPendientes.add(EvidenciaPendiente(
         claseId: 'clase-2',
@@ -543,6 +673,7 @@ void main() {
       await tester.tap(find.text('Evaluar Justificativo'));
       await tester.pumpAndSettle();
       expect(find.text('Revisar Justificativo'), findsOneWidget);
+      expect(find.text('Ver respaldo adjunto'), findsWidgets);
       // El rechazo exige la observación (US-37 escenario 3)
       await tester.tap(find.text('Rechazar'));
       await tester.pumpAndSettle();
@@ -724,19 +855,29 @@ void main() {
       await abrirAccion('Ingresar justificativo');
       expect(find.text('Ingresar Justificativo'), findsOneWidget);
       expect(find.text('Valentina Soto Morales'), findsOneWidget);
+      await tester.ensureVisible(find.text('Registrar y Aprobar'));
       await tester.tap(find.text('Registrar y Aprobar'));
       await tester.pumpAndSettle();
       expect(find.text('Elige el motivo de la inasistencia.'), findsOneWidget);
       await tester.tap(find.text('Salud'));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Registrar y Aprobar'));
       await tester.tap(find.text('Registrar y Aprobar'));
       await tester.pumpAndSettle();
       expect(find.text('Escribe la descripción del aviso.'), findsOneWidget);
       await tester.enterText(find.byType(TextField), 'Apoderada avisó por WhatsApp.');
+      selector.elegirArchivo = (_) async => ArchivoAdjunto(nombre: 'aviso.jpg', bytes: Uint8List(5));
+      await tester.ensureVisible(find.text('Adjuntar respaldo'));
+      await tester.tap(find.text('Adjuntar respaldo'));
+      await tester.pumpAndSettle();
+      expect(find.text('aviso.jpg'), findsOneWidget);
+      await tester.ensureVisible(find.text('Registrar y Aprobar'));
       await tester.tap(find.text('Registrar y Aprobar'));
       await tester.pumpAndSettle();
+      expect(find.text('¿Continuar sin respaldo adjunto?'), findsNothing);
       expect(find.textContaining('Justificativo registrado y aprobado'), findsOneWidget);
       expect(justificativos.lista.single.estado, EstadoJustificativo.aceptado);
+      expect(justificativos.lista.single.archivoAdjunto, endsWith('.jpg'));
       await cerrarAvisos(tester);
 
       await abrirAccion('Asistencia');

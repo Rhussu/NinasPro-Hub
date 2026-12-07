@@ -117,7 +117,7 @@ SELECT pg_temp.actuar_como('7e400000-0000-0000-0000-000000000001');
 SELECT public.guardar_asistencia_clase(pg_temp.clase(1), pg_temp.lista(ARRAY['1:ausente', '2:ausente', '3:presente']));
 
 -- =============================================================================
--- 1. Bucket privado de evidencias y justificativos solo en texto (US-17, RB-8)
+-- 1. Buckets privados y minimización de datos (US-17, RB-8)
 -- =============================================================================
 SELECT pg_temp.como_sistema();
 SELECT is(
@@ -126,8 +126,8 @@ SELECT is(
   'El bucket de evidencias es privado y admite fotos JPG o PNG de hasta 5 MB'
 );
 SELECT ok(
-  NOT EXISTS (SELECT 1 FROM storage.buckets WHERE id = 'justificativos'),
-  'Los justificativos no llevan archivos adjuntos: no hay bucket de respaldos'
+  EXISTS (SELECT 1 FROM storage.buckets WHERE id = 'justificativos' AND NOT public AND file_size_limit = 5242880),
+  'Los justificativos pueden llevar respaldos en un bucket privado de hasta 5 MB'
 );
 SELECT ok(
   NOT EXISTS (

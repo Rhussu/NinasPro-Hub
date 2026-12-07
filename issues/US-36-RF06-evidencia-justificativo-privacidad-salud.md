@@ -37,4 +37,4 @@ assignees: ""
 ---
 
 ### 📝 Ajustes del MVP
-- **Fuera del MVP por ahora:** los justificativos son solo texto, sin archivos adjuntos; no hay bucket `justificativos` (decidido el 2026-11-16). El aviso de privacidad del escenario 2 sí está, en el formulario de US-35.
+- RF-8 incorpora el respaldo opcional: bucket privado, tipos permitidos y límite de 5 MB, aviso de privacidad en ambos formularios. No se verifica automáticamente el contenido médico ni el cifrado de infraestructura con los tests locales; verificar la configuración del despliegue y la política de conservación antes de producción.

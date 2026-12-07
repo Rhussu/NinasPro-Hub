@@ -38,5 +38,5 @@ assignees: ""
 ---
 
 ### 📝 Ajustes del MVP
-- El formulario lleva aviso de salud y **no** tiene campo de diagnóstico; el justificativo es solo texto, sin adjuntos (decidido el 2026-11-16).
+- El formulario lleva aviso de salud y **no** tiene campo de diagnóstico; RF-8 permite adjuntar opcionalmente un PDF o fotografía de hasta 5 MB; se conserva la explicación obligatoria y el estado pendiente.
 - Una clase justificada sigue contando como ausente; el justificativo aceptado solo baja la meta al 70 % (ver US-25).
