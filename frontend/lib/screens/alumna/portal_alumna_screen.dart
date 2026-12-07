@@ -639,85 +639,97 @@ class _PortalAlumnaScreenState extends State<PortalAlumnaScreen> {
         final estado = _data.estadoDe(sesion);
         final tono = context.statusColors.asistencia(estado);
 
-        return Card(
-          elevation: 0,
-          margin: const EdgeInsets.only(bottom: 8),
-          color: isDark ? NinasProColors.dark800 : NinasProColors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-            side: BorderSide(
-              color: isDark ? NinasProColors.dark700 : NinasProColors.neutral100,
+        // Suspendida: la tarjeta se atenúa y el tema se tacha, para que la vista vaya al motivo
+        return Opacity(
+          key: Key('cronograma_sesion_${sesion.numeroSesion}'),
+          opacity: sesion.suspendida ? 0.6 : 1,
+          child: Card(
+            elevation: 0,
+            margin: const EdgeInsets.only(bottom: 8),
+            color: isDark ? NinasProColors.dark800 : NinasProColors.white,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+              side: BorderSide(
+                color: isDark ? NinasProColors.dark700 : NinasProColors.neutral100,
+              ),
             ),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            child: Column(
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 38,
-                      height: 38,
-                      decoration: BoxDecoration(
-                        color: isDark ? NinasProColors.dark700 : NinasProColors.primary100,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      alignment: Alignment.center,
-                      child: Text(
-                        '#${sesion.numeroSesion}',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w800,
-                          color: isDark ? NinasProColors.primary300 : NinasProColors.primary900,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 38,
+                        height: 38,
+                        decoration: BoxDecoration(
+                          color: isDark ? NinasProColors.dark700 : NinasProColors.primary100,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        alignment: Alignment.center,
+                        child: Text(
+                          '#${sesion.numeroSesion}',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            color: isDark ? NinasProColors.primary300 : NinasProColors.primary900,
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            sesion.tema,
-                            style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            '${fechaCorta(sesion.fecha)}'
-                            '${sesion.suspendida ? ' · Suspendida${sesion.motivoSuspension == null ? '' : ': ${sesion.motivoSuspension}'}' : ''}',
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              color: isDark ? NinasProColors.neutral300 : NinasProColors.neutral500,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (!sesion.suspendida)
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                        decoration: tono.decoration,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Icon(estado.icon, size: 14, color: tono.foreground),
-                            const SizedBox(width: 4),
-                            Text(estado.label, style: tono.textStyle(fontSize: 11.5)),
+                            Text(
+                              sesion.tema,
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                                decoration: sesion.suspendida ? TextDecoration.lineThrough : null,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '${fechaCorta(sesion.fecha)}'
+                              '${sesion.suspendida ? ' · Suspendida${sesion.motivoSuspension == null ? '' : ': ${sesion.motivoSuspension}'}' : ''}',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: sesion.suspendida ? FontWeight.w700 : null,
+                                color: sesion.suspendida
+                                    ? (isDark ? NinasProColors.error300 : NinasProColors.error700)
+                                    : (isDark ? NinasProColors.neutral300 : NinasProColors.neutral500),
+                              ),
+                            ),
                           ],
                         ),
                       ),
-                  ],
-                ),
-                // Recursos de la clase en una hoja inferior (US-26 E2)
-                if (sesion.recursos.isNotEmpty)
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: TextButton.icon(
-                      onPressed: () => _mostrarRecursosSesion(context, sesion),
-                      icon: const Icon(Icons.folder_open_rounded, size: 16),
-                      label: Text('Ver recursos (${sesion.recursos.length})'),
-                    ),
+                      if (!sesion.suspendida)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          decoration: tono.decoration,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(estado.icon, size: 14, color: tono.foreground),
+                              const SizedBox(width: 4),
+                              Text(estado.label, style: tono.textStyle(fontSize: 11.5)),
+                            ],
+                          ),
+                        ),
+                    ],
                   ),
-              ],
+                  // Recursos de la clase en una hoja inferior (US-26 E2)
+                  if (sesion.recursos.isNotEmpty)
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton.icon(
+                        onPressed: () => _mostrarRecursosSesion(context, sesion),
+                        icon: const Icon(Icons.folder_open_rounded, size: 16),
+                        label: Text('Ver recursos (${sesion.recursos.length})'),
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
         );

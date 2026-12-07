@@ -315,7 +315,8 @@ class _TutoraMobileScreenState extends State<TutoraMobileScreen> {
         // Planificación de la clase de hoy, curso y sede
         BannerBienvenidaTutora(
           nombre: widget.sesion.nombres,
-          sesion: _clase.sesionActual,
+          sesion: claseDelBanner(_clase.sesiones, _clase.hoy()),
+          hoy: _clase.hoy(),
           cursoNombre: curso?.nombre,
           sedeNombre: curso?.sedeNombre ?? widget.sesion.sedePrincipal?.nombre,
         ),
