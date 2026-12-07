@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../config/ninaspro_colors.dart';
 import '../../config/ninaspro_theme.dart';
+import '../../repositories/encuestas_repository.dart' show EncuestaMensual, EncuestasRepository, mesDePeriodo;
 import '../../repositories/justificativos_repository.dart';
 import '../../repositories/portal_repository.dart';
 import '../../widgets/ninaspro_mascot.dart';
@@ -10,6 +11,7 @@ import '../../widgets/ninaspro_recursos_curso.dart';
 import '../../widgets/ninaspro_skeleton.dart';
 import '../ajustes/accesos_rol.dart';
 import '../tutora/inicio_tutora_widgets.dart' show abrirPantallaSecundaria;
+import 'encuesta_mensual_view.dart';
 import 'justificativos_alumna.dart';
 
 /// Portal Móvil de la Alumna en NiñasPro Hub.
@@ -24,6 +26,7 @@ import 'justificativos_alumna.dart';
 /// - US-35: Justificación de inasistencia eligiendo la clase y explicándola en texto, y
 ///   la lista de sus justificativos con la observación de Gestión (con [JustificativosRepository]).
 /// - Recuperación de clases justificadas mediante ejercicios resueltos (25 ej. = +1 clase, 50 ej. = +2 clases).
+/// - RF-21: Banner con la encuesta mensual mientras está abierta (del 25 al 25 + 14 días).
 /// - Registra en [accesos] las mismas acciones de sus tarjetas para que Ajustes llegue a todo.
 class PortalAlumnaScreen extends StatefulWidget {
   /// Asistencia, cronograma, recursos, ejercicios y podios de la alumna autenticada
@@ -32,6 +35,9 @@ class PortalAlumnaScreen extends StatefulWidget {
   /// Justificativos reales de la alumna autenticada (US-35)
   final JustificativosRepository? justificativos;
 
+  /// Encuesta mensual de satisfacción (RF-21)
+  final EncuestasRepository? encuestas;
+
   /// Entradas de Ajustes de la alumna
   final RegistroAccesos? accesos;
 
@@ -39,6 +45,7 @@ class PortalAlumnaScreen extends StatefulWidget {
     super.key,
     required this.repository,
     this.justificativos,
+    this.encuestas,
     this.accesos,
   });
 
@@ -55,6 +62,9 @@ class _PortalAlumnaScreenState extends State<PortalAlumnaScreen> {
   bool _recargando = false;
   String? _error;
   PortalAlumna? _portal;
+
+  /// Encuesta del mes abierta y sin responder; null si no hay (RF-21)
+  EncuestaMensual? _encuesta;
 
   PortalAlumna get _data => _portal!;
 
@@ -96,9 +106,29 @@ class _PortalAlumnaScreenState extends State<PortalAlumnaScreen> {
     );
   }
 
+  Future<void> _cargarEncuesta() async {
+    final repo = widget.encuestas;
+    if (repo == null) return;
+    try {
+      final encuesta = await repo.encuestaVigente();
+      if (!mounted) return;
+      setState(() => _encuesta = encuesta == null || encuesta.respondida ? null : encuesta);
+    } catch (_) {
+      // La encuesta es opcional: si falla, el portal sigue sin el banner
+    }
+  }
+
+  Future<void> _responderEncuesta(EncuestasRepository repo, EncuestaMensual encuesta) async {
+    if (await abrirEncuestaMensual(context, repo, encuesta) && mounted) {
+      setState(() => _encuesta = null);
+    }
+  }
+
   /// Entradas de Ajustes: las mismas acciones de las tarjetas y el botón del portal
   List<SeccionAccesos> _construirAccesos() {
     final portal = _portal;
+    final encuesta = _encuesta;
+    final encuestas = widget.encuestas;
     final justificativos = widget.justificativos;
     const sinPortal = 'Necesita tu portal: revisa tu conexión y desliza hacia abajo en el inicio.';
     final curso = portal?.curso;
@@ -144,6 +174,15 @@ class _PortalAlumnaScreenState extends State<PortalAlumnaScreen> {
           sinConexion: sinPortal,
         ),
       ]),
+      if (encuesta != null && encuestas != null)
+        SeccionAccesos('Encuesta mensual', [
+          AccesoRol(
+            icono: Icons.rate_review_rounded,
+            titulo: 'Encuesta de ${mesDePeriodo(encuesta.periodo)}',
+            subtitulo: 'Voluntaria · cuéntanos cómo te fue este mes',
+            abrir: () => _responderEncuesta(encuestas, encuesta),
+          ),
+        ]),
       if (curso != null && (curso.classroomUrl != null || curso.juezVirtualUrl != null))
         SeccionAccesos('Mi curso', [
           AccesoRol(
@@ -161,6 +200,7 @@ class _PortalAlumnaScreenState extends State<PortalAlumnaScreen> {
   }
 
   Future<void> _cargarDatos() async {
+    _cargarEncuesta();
     try {
       final portal = await widget.repository.portal();
       if (!mounted) return;
@@ -331,6 +371,12 @@ class _PortalAlumnaScreenState extends State<PortalAlumnaScreen> {
               ),
             ),
             const SizedBox(height: 16),
+
+            // Encuesta mensual abierta (RF-21)
+            if (_encuesta case final encuesta? when widget.encuestas != null) ...[
+              _BannerEncuesta(encuesta: encuesta, onTap: () => _responderEncuesta(widget.encuestas!, encuesta)),
+              const SizedBox(height: 16),
+            ],
 
             // Recursos del curso: un único Classroom y Juez Virtual para todo el curso (US-26)
             if (curso != null && (curso.classroomUrl != null || curso.juezVirtualUrl != null)) ...[
@@ -593,85 +639,97 @@ class _PortalAlumnaScreenState extends State<PortalAlumnaScreen> {
         final estado = _data.estadoDe(sesion);
         final tono = context.statusColors.asistencia(estado);
 
-        return Card(
-          elevation: 0,
-          margin: const EdgeInsets.only(bottom: 8),
-          color: isDark ? NinasProColors.dark800 : NinasProColors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-            side: BorderSide(
-              color: isDark ? NinasProColors.dark700 : NinasProColors.neutral100,
+        // Suspendida: la tarjeta se atenúa y el tema se tacha, para que la vista vaya al motivo
+        return Opacity(
+          key: Key('cronograma_sesion_${sesion.numeroSesion}'),
+          opacity: sesion.suspendida ? 0.6 : 1,
+          child: Card(
+            elevation: 0,
+            margin: const EdgeInsets.only(bottom: 8),
+            color: isDark ? NinasProColors.dark800 : NinasProColors.white,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+              side: BorderSide(
+                color: isDark ? NinasProColors.dark700 : NinasProColors.neutral100,
+              ),
             ),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            child: Column(
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 38,
-                      height: 38,
-                      decoration: BoxDecoration(
-                        color: isDark ? NinasProColors.dark700 : NinasProColors.primary100,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      alignment: Alignment.center,
-                      child: Text(
-                        '#${sesion.numeroSesion}',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w800,
-                          color: isDark ? NinasProColors.primary300 : NinasProColors.primary900,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 38,
+                        height: 38,
+                        decoration: BoxDecoration(
+                          color: isDark ? NinasProColors.dark700 : NinasProColors.primary100,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        alignment: Alignment.center,
+                        child: Text(
+                          '#${sesion.numeroSesion}',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            color: isDark ? NinasProColors.primary300 : NinasProColors.primary900,
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            sesion.tema,
-                            style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            '${fechaCorta(sesion.fecha)}'
-                            '${sesion.suspendida ? ' · Suspendida${sesion.motivoSuspension == null ? '' : ': ${sesion.motivoSuspension}'}' : ''}',
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              color: isDark ? NinasProColors.neutral300 : NinasProColors.neutral500,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (!sesion.suspendida)
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                        decoration: tono.decoration,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Icon(estado.icon, size: 14, color: tono.foreground),
-                            const SizedBox(width: 4),
-                            Text(estado.label, style: tono.textStyle(fontSize: 11.5)),
+                            Text(
+                              sesion.tema,
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                                decoration: sesion.suspendida ? TextDecoration.lineThrough : null,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '${fechaCorta(sesion.fecha)}'
+                              '${sesion.suspendida ? ' · Suspendida${sesion.motivoSuspension == null ? '' : ': ${sesion.motivoSuspension}'}' : ''}',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: sesion.suspendida ? FontWeight.w700 : null,
+                                color: sesion.suspendida
+                                    ? (isDark ? NinasProColors.error300 : NinasProColors.error700)
+                                    : (isDark ? NinasProColors.neutral300 : NinasProColors.neutral500),
+                              ),
+                            ),
                           ],
                         ),
                       ),
-                  ],
-                ),
-                // Recursos de la clase en una hoja inferior (US-26 E2)
-                if (sesion.recursos.isNotEmpty)
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: TextButton.icon(
-                      onPressed: () => _mostrarRecursosSesion(context, sesion),
-                      icon: const Icon(Icons.folder_open_rounded, size: 16),
-                      label: Text('Ver recursos (${sesion.recursos.length})'),
-                    ),
+                      if (!sesion.suspendida)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          decoration: tono.decoration,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(estado.icon, size: 14, color: tono.foreground),
+                              const SizedBox(width: 4),
+                              Text(estado.label, style: tono.textStyle(fontSize: 11.5)),
+                            ],
+                          ),
+                        ),
+                    ],
                   ),
-              ],
+                  // Recursos de la clase en una hoja inferior (US-26 E2)
+                  if (sesion.recursos.isNotEmpty)
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton.icon(
+                        onPressed: () => _mostrarRecursosSesion(context, sesion),
+                        icon: const Icon(Icons.folder_open_rounded, size: 16),
+                        label: Text('Ver recursos (${sesion.recursos.length})'),
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
         );
@@ -1165,6 +1223,54 @@ class _PortalAlumnaScreenState extends State<PortalAlumnaScreen> {
           ),
         );
       },
+    );
+  }
+}
+
+/// Aviso de la encuesta del mes en el portal (RF-21)
+class _BannerEncuesta extends StatelessWidget {
+  final EncuestaMensual encuesta;
+  final VoidCallback onTap;
+
+  const _BannerEncuesta({required this.encuesta, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Material(
+      color: isDark ? NinasProColors.dark800 : NinasProColors.secondary100,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        key: const Key('portal_encuesta_banner'),
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            children: [
+              Icon(Icons.rate_review_rounded, color: isDark ? NinasProColors.secondary300 : NinasProColors.secondary700),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'La encuesta de ${mesDePeriodo(encuesta.periodo)} ya está disponible',
+                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Es voluntaria · responde hasta el ${fechaCorta(encuesta.ultimoDia)}',
+                      style: TextStyle(fontSize: 12, color: isDark ? NinasProColors.neutral300 : NinasProColors.neutral700),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(Icons.chevron_right_rounded),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

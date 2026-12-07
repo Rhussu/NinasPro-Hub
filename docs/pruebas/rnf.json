@@ -40,7 +40,7 @@
     "nombre": "Mínimo privilegio (RBAC por rol y sede)",
     "critico": true,
     "objetivo": "Ninguna cuenta accede a registros de otra sede u otra alumna; el intento se rechaza",
-    "metodo": "1) 547 pruebas pgTAP de RLS y reglas por rol (supabase test db). 2) Prueba de acceso cruzado sobre la API real: con JWT de tutora, Gestión, alumna, anónimo y Directiva sin MFA se piden IDs legítimos de otra sede u otra alumna (19 intentos).",
+    "metodo": "1) 615 pruebas pgTAP de RLS y reglas por rol (supabase test db). 2) Prueba de acceso cruzado sobre la API real: con JWT de tutora, Gestión, alumna, anónimo y Directiva sin MFA se piden IDs legítimos de otra sede u otra alumna (19 intentos).",
     "comando": "SUPABASE_URL=… SUPABASE_ANON_KEY=… CLAVE=… k6 run pruebas-rnf/seguridad/acceso_cruzado.js",
     "tc": [
       "TC-02",

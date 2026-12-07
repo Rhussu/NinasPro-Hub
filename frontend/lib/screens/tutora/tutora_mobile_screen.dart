@@ -6,12 +6,14 @@ import '../../models/sesion_usuario.dart';
 import '../../repositories/catalogo_repository.dart';
 import '../../repositories/clase_repository.dart';
 import '../../repositories/evidencias_repository.dart';
+import '../../repositories/planificacion_repository.dart';
 import '../../repositories/roles_repository.dart';
 import '../../widgets/ninaspro_recursos_curso.dart';
 import '../../widgets/ninaspro_skeleton.dart';
 import '../../widgets/ninaspro_speed_dial.dart';
 import '../ajustes/accesos_rol.dart';
 import '../calendario/calendario_screen.dart';
+import '../planificacion/planificacion_curso_view.dart';
 import 'accesos_clase.dart';
 import 'clase_sesion_controller.dart';
 import 'clase_sesion_views.dart';
@@ -46,6 +48,9 @@ class TutoraMobileScreen extends StatefulWidget {
   /// Cronograma del curso en solo lectura (US-03)
   final CatalogoRepository? catalogo;
 
+  /// Editor de la planificación de las clases del curso (RF-13)
+  final PlanificacionRepository? planificacion;
+
   /// Entradas de Ajustes de la tutora
   final RegistroAccesos? accesos;
 
@@ -56,6 +61,7 @@ class TutoraMobileScreen extends StatefulWidget {
     this.evidencias,
     this.roles,
     this.catalogo,
+    this.planificacion,
     this.accesos,
   });
 
@@ -161,6 +167,17 @@ class _TutoraMobileScreenState extends State<TutoraMobileScreen> {
     setState(() {});
   }
 
+  // Planificación del curso: al volver se relee la clase de hoy, por si cambió su tema (RF-13)
+  Future<void> _abrirPlanificacion(PlanificacionRepository repo) async {
+    await _abrirPantallaClase(
+      'Planificación del curso',
+      PlanificacionCursoView(repository: repo, cursos: _clase.cursos, cursoInicialId: _clase.curso?.id),
+    );
+    await _clase.cargarCursoActual();
+    if (!mounted) return;
+    setState(() {});
+  }
+
   Iterable<ClaseTutoraResumen> get _clasesRegistradas =>
       _historial.where((c) => c.estado != EstadoAsistencia.pendiente);
 
@@ -184,6 +201,7 @@ class _TutoraMobileScreenState extends State<TutoraMobileScreen> {
     final curso = _clase.curso;
     final registradas = _clasesRegistradas;
     final catalogo = widget.catalogo;
+    final planificacion = widget.planificacion;
     return [
       SeccionAccesos('La clase de hoy', [
         ...accesosClaseDeHoy(
@@ -220,6 +238,12 @@ class _TutoraMobileScreenState extends State<TutoraMobileScreen> {
                     builder: (_) => CalendarioScreen(repository: catalogo, instanciaInicial: curso, soloLectura: true),
                   ),
                 ),
+        ),
+        AccesoRol(
+          icono: Icons.edit_note_rounded,
+          titulo: 'Planificación del curso',
+          subtitulo: 'Tema, descripción y recursos de cada clase',
+          abrir: planificacion == null ? null : () => _abrirPlanificacion(planificacion),
         ),
         ?accesoRecursosCurso(context, curso),
       ]),
@@ -291,7 +315,8 @@ class _TutoraMobileScreenState extends State<TutoraMobileScreen> {
         // Planificación de la clase de hoy, curso y sede
         BannerBienvenidaTutora(
           nombre: widget.sesion.nombres,
-          sesion: _clase.sesionActual,
+          sesion: claseDelBanner(_clase.sesiones, _clase.hoy()),
+          hoy: _clase.hoy(),
           cursoNombre: curso?.nombre,
           sedeNombre: curso?.sedeNombre ?? widget.sesion.sedePrincipal?.nombre,
         ),

@@ -497,3 +497,38 @@ class SerieAsistencia {
 
   const SerieAsistencia({required this.sedeId, required this.sedeNombre, required this.puntos});
 }
+
+/// Asistencia clase a clase de un curso (instancia activa), para el gráfico «Por curso» (RF-10)
+@immutable
+class SerieAsistenciaCurso {
+  final String instanciaId;
+  final String sedeId;
+  final String sedeNombre;
+  final String cursoCodigo;
+  final String cursoNombre;
+
+  /// Sección paralela: 1 = A, 2 = B…
+  final int seccion;
+
+  /// Período académico, p. ej. «2026-2»
+  final String periodo;
+
+  /// Hoy está entre su inicio y su término (curso activo en el dashboard)
+  final bool vigente;
+  final List<PuntoAsistencia> puntos;
+
+  const SerieAsistenciaCurso({
+    required this.instanciaId,
+    required this.sedeId,
+    required this.sedeNombre,
+    required this.cursoCodigo,
+    required this.cursoNombre,
+    this.seccion = 1,
+    this.periodo = '',
+    this.vigente = true,
+    required this.puntos,
+  });
+
+  /// «PCB» o «PCB · Sección B»
+  String get nombreCorto => seccion > 1 ? '$cursoCodigo · Sección ${String.fromCharCode(64 + seccion)}' : cursoCodigo;
+}
