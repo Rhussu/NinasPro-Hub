@@ -40,3 +40,4 @@ assignees: ""
 ### 📝 Ajustes del MVP
 - Una clase justificada **sigue contando como ausente** en todo (portal, nómina y dashboard). El justificativo aceptado solo baja la meta al 70 %, una vez. En el portal, asistidas = presentes + justificadas recuperadas con ejercicios (decidido el 2026-11-16, migración 21).
 - El umbral base es configurable por instancia (`porcentaje_asistencia_minimo`, 80 por defecto).
+- (2026-12-06, migración 26) RF-14 A4/E2/E3: el portal suma *Mis cursos anteriores*, con la asistencia, el porcentaje final y la participación de cada período en solo lectura. Sin cursos anteriores no aparece. Con la matrícula retirada o el curso cerrado, el portal es de solo lectura (DEF-12).

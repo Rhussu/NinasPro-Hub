@@ -140,6 +140,7 @@ void main() {
         'descripcion': '',
         'color_hex': '#1D5CA5',
         'es_requerido': true,
+        'pasa_lista_tutoras': false,
         'activo': false,
       });
 

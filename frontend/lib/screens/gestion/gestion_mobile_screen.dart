@@ -25,6 +25,7 @@ import '../tutora/clase_sesion_views.dart';
 import '../tutora/fotos_clase_view.dart';
 import '../tutora/inicio_tutora_widgets.dart';
 import 'alertas_desercion_view.dart';
+import 'consentimientos_pendientes_view.dart';
 import 'encuestas_resultados_view.dart';
 import 'evidencias_pendientes_view.dart';
 import 'gestion_tutoras_views.dart';
@@ -37,7 +38,7 @@ import 'justificativos_gestion.dart';
 ///   Por eso el Speed Dial da acceso a las mismas pantallas de clase que la Tutora
 ///   (asistencia, ejercicios, fotos y Kahoot), compartidas vía [ClaseSesionController].
 /// - Pantalla principal con resumen de la sede, bandeja de justificativos, clases
-///   sin foto tras 48 horas (US-20) y alertas activas.
+///   sin foto tras 48 horas (US-20), consentimientos pendientes (RF-4 E1) y alertas activas.
 /// - US-16/US-37: Aprobación, rechazo, registro y eliminación exclusiva de justificativos.
 /// - US-39/US-40: Alertas de deserción de la sede y registro del contacto con la apoderada.
 /// - Registra en [accesos] lo mismo que sus tarjetas y su Speed Dial, más el
@@ -108,6 +109,9 @@ class _GestionMobileScreenState extends State<GestionMobileScreen> {
   /// Clases realizadas hace más de 48 horas sin foto (US-20)
   List<EvidenciaPendiente> _evidenciasPendientes = const [];
 
+  /// Preinscritas sin autorización de datos tras 2 sesiones (RF-4 E1)
+  List<ConsentimientoPendiente> _consentimientos = const [];
+
   // Mi registro como tutora: asistencia y rol de cada clase del curso
   List<ClaseTutoraResumen> _miHistorial = [];
 
@@ -147,10 +151,27 @@ class _GestionMobileScreenState extends State<GestionMobileScreen> {
     await _bandeja?.cargar();
     await _cargarEvidenciasPendientes();
     await _cargarAlertas();
+    await _cargarConsentimientos();
     await _cargarMiAsistencia();
 
     if (!mounted) return;
     setState(() => _cargando = false);
+  }
+
+  Future<void> _cargarConsentimientos() async {
+    try {
+      _consentimientos = await widget.alertas?.consentimientosPendientes() ?? const [];
+    } catch (_) {
+      // Sin conexión se mantiene la lista anterior
+    }
+  }
+
+  Future<void> _abrirConsentimientos() async {
+    final repo = widget.alertas;
+    if (repo == null) return;
+    await _abrirPantallaClase('Consentimientos pendientes', ConsentimientosPendientesView(repository: repo));
+    await _cargarConsentimientos();
+    if (mounted) setState(() {});
   }
 
   Future<void> _cargarAlertas() async {
@@ -381,6 +402,16 @@ class _GestionMobileScreenState extends State<GestionMobileScreen> {
           titulo: 'Alertas de deserción',
           subtitulo: alertas == 1 ? '1 por contactar' : '$alertas por contactar',
           abrir: widget.alertas == null ? null : _abrirAlertas,
+        ),
+        AccesoRol(
+          icono: Icons.verified_user_rounded,
+          titulo: 'Consentimientos pendientes',
+          subtitulo: _consentimientos.isEmpty
+              ? 'Autorizaciones de datos al día'
+              : _consentimientos.length == 1
+              ? '1 alumna sin autorización tras 2 sesiones'
+              : '${_consentimientos.length} alumnas sin autorización tras 2 sesiones',
+          abrir: widget.alertas == null ? null : _abrirConsentimientos,
         ),
         AccesoRol(
           icono: Icons.no_photography_rounded,
@@ -630,6 +661,35 @@ class _GestionMobileScreenState extends State<GestionMobileScreen> {
                 child: TarjetaEvidenciaPendiente(evidencia: e),
               )),
         const SizedBox(height: 20),
+
+        // Preinscritas sin autorización de datos tras 2 sesiones (RF-4 E1): solo si hay
+        if (_consentimientos.isNotEmpty) ...[
+          _buildEncabezadoSeccion(
+            isDark,
+            icon: Icons.verified_user_outlined,
+            titulo: 'Consentimientos pendientes',
+            cantidad: _consentimientos.length,
+            color: NinasProColors.warning700,
+          ),
+          const SizedBox(height: 10),
+          const NotaConsentimientosPendientes(),
+          const SizedBox(height: 10),
+          ..._consentimientos.take(3).map((p) => Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: TarjetaConsentimientoPendiente(pendiente: p),
+              )),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: _abrirConsentimientos,
+              icon: const Icon(Icons.list_alt_rounded, size: 18),
+              label: Text(
+                _consentimientos.length > 3 ? 'Ver las ${_consentimientos.length} pendientes' : 'Ver los pendientes',
+              ),
+            ),
+          ),
+          const SizedBox(height: 20),
+        ],
 
         // Alertas de deserción: 3 inasistencias seguidas sin justificar (US-39, US-40)
         if (widget.alertas != null) ...[

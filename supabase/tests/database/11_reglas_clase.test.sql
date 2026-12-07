@@ -1,5 +1,5 @@
 BEGIN;
-SELECT plan(45);
+SELECT plan(47);
 
 -- =============================================================================
 -- Datos de prueba: un curso de la sede A con tutoras asignadas y cuatro alumnas
@@ -324,7 +324,23 @@ SELECT is(
 -- =============================================================================
 -- 7. Pase de lista de tutoras (US-33, US-34, TC-10)
 -- =============================================================================
+-- RF-24: la pasa la tutora designada (un rol con pase de lista de tutoras en la
+-- clase) o Gestión. La tutora 1 queda designada para la clase 2 (migración 26).
+SELECT pg_temp.como_sistema();
+INSERT INTO public.rol_tarea_tutor (id, codigo, nombre, pasa_lista_tutoras)
+VALUES ('5b000000-0000-0000-0000-000000000001', 'cla_lista_equipo', 'Lista del equipo (prueba)', true);
+INSERT INTO public.tareas_semanales_tutores (clase_id, tutor_id, rol_tarea_tutor_id)
+VALUES ('2b000000-0000-0000-0000-000000000002', '7b000000-0000-0000-0000-000000000001', '5b000000-0000-0000-0000-000000000001');
+SELECT pg_temp.actuar_como('7b000000-0000-0000-0000-000000000002');
+SELECT throws_ok(
+  $$ SELECT public.guardar_asistencia_tutores('2b000000-0000-0000-0000-000000000002', jsonb_build_array(
+       jsonb_build_object('tutor_id', '7b000000-0000-0000-0000-000000000002', 'estado', 'presente'))) $$,
+  '42501', NULL,
+  'Una tutora que no está designada para la clase no pasa la lista de tutoras (RF-24)'
+);
 SELECT pg_temp.actuar_como('7b000000-0000-0000-0000-000000000001');
+SELECT ok(public.puede_pasar_lista_tutoras('2b000000-0000-0000-0000-000000000002'),
+  'La tutora designada puede pasar la lista de tutoras de su clase');
 SELECT throws_ok(
   $$ INSERT INTO public.asistencia_tutores (clase_id, tutor_id, estado, registrado_por)
      VALUES ('2b000000-0000-0000-0000-000000000002', auth.uid(), 'presente', auth.uid()) $$,
@@ -337,7 +353,7 @@ SELECT is(
      jsonb_build_object('tutor_id', '7b000000-0000-0000-0000-000000000001', 'estado', 'presente'),
      jsonb_build_object('tutor_id', '7b000000-0000-0000-0000-000000000002', 'estado', 'ausente'))) ->> 'guardados')::int,
   3,
-  'La tutora guarda la asistencia del equipo de la clase'
+  'La tutora designada guarda la asistencia del equipo de la clase'
 );
 SELECT is(
   (SELECT count(*) FILTER (WHERE estado = 'presente') || '/' || count(*) FILTER (WHERE estado = 'ausente')

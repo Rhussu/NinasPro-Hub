@@ -108,6 +108,7 @@ export default function () {
   intento('S2-04', 'Tutora lee la nómina de otra sede', get(tutoraBeauchef, `nomina_alumnas?select=alumna_id&sede_id=eq.${sedeSJ}`));
   intento('S2-05', 'Tutora lee la auditoría', rpc(tutoraBeauchef, 'consultar_auditoria', {}));
   intento('S2-06', 'Tutora exporta un reporte', rpc(tutoraBeauchef, 'exportar_reporte', { p_tipo: 'nomina', p_sede_id: sedeSJ }));
+  intento('S2-18', 'Tutora lee los pendientes de consentimiento (RF-4 E1)', rpc(tutoraBeauchef, 'consentimientos_pendientes', {}));
 
   // --- Gestión de Beauchef sobre San Joaquín ---
   intento('S2-07', 'Gestión lee justificativos de otra sede', get(gestionBeauchef, `justificativos_detalle?select=*&sede_id=eq.${sedeSJ}`));
@@ -124,6 +125,7 @@ export default function () {
   intento('S2-11', 'Alumna lee la lista de asistencia de una clase', rpc(alumna, 'lista_asistencia_clase', { p_clase_id: claseSJ }));
   intento('S2-12', 'Alumna lee la nómina', get(alumna, 'nomina_alumnas?select=alumna_id'));
   intento('S2-13', 'Alumna lee los justificativos de otras', get(alumna, `justificativos_detalle?select=*&alumna_id=neq.${propiaId}`));
+  intento('S2-19', 'Alumna lee los pendientes de consentimiento (RF-4 E1)', rpc(alumna, 'consentimientos_pendientes', {}));
 
   // --- Sin sesión ---
   intento('S2-14', 'Anónimo lee alumnas', get(null, 'alumnas?select=id,rut'));

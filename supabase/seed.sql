@@ -468,4 +468,42 @@ INSERT INTO public.tareas_semanales_tutores (clase_id, tutor_id, rol_tarea_tutor
   ('3844f374-485a-5725-8e66-b90fe194e42e', '9d8b6611-7054-5812-a50b-6b4a4462f965', '1adfb6a1-0a79-5ef2-96a7-73754313bb97', false),
   ('3844f374-485a-5725-8e66-b90fe194e42e', '13506b24-5575-50a6-a191-0cfdd46a9cb1', '30ea72c1-0fe6-574d-a90a-4f5949fb9944', false);
 
+-- Tutora designada (RF-24, migración 26): "Foto y Asistencia" también pasa la
+-- lista del equipo. Esta semana la tiene Valeria Troncoso en PCB Beauchef.
+UPDATE public.rol_tarea_tutor SET pasa_lista_tutoras = true WHERE codigo = 'foto_asistencia';
+
+-- Historial del portal (RF-14 A4): Valentina egresó de Desarrollo Web en Beauchef
+-- el período anterior (4 clases: presente, presente, ausente, presente).
+INSERT INTO public.instancias_curso (id, curso_id, sede_id, periodo_academico, fecha_inicio, fecha_termino, activo)
+SELECT 'e1a2b3c4-0000-5000-8000-000000000001', '815c420d-9425-5207-bbe0-1bbd7661a69d', '86e8126c-4085-5643-8d87-3ee4ed689f96',
+       (extract(year FROM sabado)::int - 1)::text || '-2', sabado - 7 * 52, sabado - 7 * 48, false
+FROM _base;
+INSERT INTO public.clases (id, instancia_curso_id, numero_sesion, fecha, hora_inicio, hora_fin, estado, fecha_realizacion)
+SELECT ('e1a2b3c4-0000-5000-8000-00000000001' || n)::uuid, 'e1a2b3c4-0000-5000-8000-000000000001', n,
+       sabado - 7 * (52 - n), '10:00', '13:00', 'realizada', (sabado - 7 * (52 - n))::timestamptz
+FROM _base, generate_series(1, 4) AS n;
+INSERT INTO public.planificacion_clases (clase_id, tema_titulo, publicado_para_alumnas, creado_por)
+SELECT ('e1a2b3c4-0000-5000-8000-00000000001' || n)::uuid,
+       (ARRAY['Mi primera página: estructura HTML', 'Estilos con CSS', 'Flexbox', 'Publicar mi sitio'])[n], true,
+       '153a59dc-cc3d-516f-92db-27df6fe5dd6b'
+FROM generate_series(1, 4) AS n;
+INSERT INTO public.inscripciones (id, alumna_id, instancia_curso_id, estado, fecha_inscripcion)
+SELECT 'e1a2b3c4-0000-5000-8000-000000000020', '62791f53-841e-506c-bd78-17df2de237b4', 'e1a2b3c4-0000-5000-8000-000000000001',
+       'egresada', sabado - 7 * 52
+FROM _base;
+INSERT INTO public.asistencia_alumnas (clase_id, inscripcion_id, estado, registrado_por)
+SELECT ('e1a2b3c4-0000-5000-8000-00000000001' || n)::uuid, 'e1a2b3c4-0000-5000-8000-000000000020',
+       CASE WHEN n = 3 THEN 'ausente' ELSE 'presente' END::public.estado_asistencia, '153a59dc-cc3d-516f-92db-27df6fe5dd6b'
+FROM generate_series(1, 4) AS n;
+INSERT INTO public.participacion_clase (clase_id, inscripcion_id, ejercicios_completados, participo_activa, podio_kahoot, registrado_por)
+VALUES ('e1a2b3c4-0000-5000-8000-000000000014', 'e1a2b3c4-0000-5000-8000-000000000020', 12, true, 2, '153a59dc-cc3d-516f-92db-27df6fe5dd6b');
+
+-- Pendiente de consentimiento (RF-4 E1): Josefa se preinscribió en PCB Beauchef
+-- hace tres semanas y su apoderado aún no firma. Aparece en la lista de Gestión.
+INSERT INTO public.apoderados (id, nombres, apellidos, correo, telefono, parentesco) VALUES ('e1a2b3c4-0000-5000-8000-000000000030', 'Rodrigo', 'Pérez Lillo', 'rodrigo.perez@correo.cl', '+56 9 5555 0101', 'Apoderado/a');
+INSERT INTO public.alumnas (id, rut, nombres, apellidos, fecha_nacimiento, establecimiento_educacional, curso_escolar, apoderado_id) VALUES ('e1a2b3c4-0000-5000-8000-000000000031', '23.456.789-6', 'Josefa', 'Pérez Rojas', '2012-06-15', 'Liceo demo', '1° medio', 'e1a2b3c4-0000-5000-8000-000000000030');
+INSERT INTO public.inscripciones (id, alumna_id, instancia_curso_id, estado, fecha_inscripcion)
+SELECT 'e1a2b3c4-0000-5000-8000-000000000032', 'e1a2b3c4-0000-5000-8000-000000000031', 'f58950d7-e247-5afd-9f19-835cb908e9ec', 'preinscrita', sabado - 7 * 3
+FROM _base;
+
 COMMIT;
