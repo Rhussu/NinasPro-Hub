@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/hub_models.dart';
+import 'auditoria_archivos.dart';
 import 'catalogo_repository.dart';
 
 /// Estado del consentimiento de tratamiento de datos del apoderado (RB-1)
@@ -917,6 +918,11 @@ class SupabaseAlumnasRepository implements AlumnasRepository {
 
   @override
   Future<ResultadoAlumnas<String>> urlRespaldo(String documento) async {
+    try {
+      await registrarDescargaArchivo(_client, bucket: _bucket, ruta: documento);
+    } catch (_) {
+      return const ResultadoAlumnas.error('No pudimos registrar el acceso al respaldo. Inténtalo nuevamente.');
+    }
     try {
       return ResultadoAlumnas.ok(await _client.storage.from(_bucket).createSignedUrl(documento, 60));
     } on StorageException {

@@ -1,5 +1,5 @@
 BEGIN;
-SELECT plan(69);
+SELECT plan(89);
 
 -- =============================================================================
 -- Datos de prueba: un curso de la sede A con 9 clases ya pasadas, la de hoy y
@@ -456,10 +456,10 @@ SELECT is(
   'La descarga disociada no guarda alumnas identificables'
 );
 
-SELECT throws_ok(
-  $$ SELECT public.exportar_reporte('nomina') $$,
-  '42501', 'La nómina de alumnas la exporta la Directiva.',
-  'La nómina (con consentimientos) la exporta solo la Directiva'
+SELECT is(
+  (public.exportar_reporte('nomina', p_vista_previa => true) ->> 'total')::int,
+  3,
+  'Gestión ya puede consultar la vista previa de la nómina de su sede (RF-11)'
 );
 
 INSERT INTO resultado VALUES ('vacio', public.exportar_reporte('asistencia', p_desde => public.hoy_chile() + 1));
@@ -554,6 +554,92 @@ SELECT throws_ok(
   '42501', 'La bitácora de auditoría es inmutable: no se puede modificar ni eliminar.',
   'Ni el administrador vacía la bitácora de seguridad'
 );
+
+-- =============================================================================
+-- 8. RF-11: nómina local, ambos modos, aislamiento y auditoría.
+-- Se ejecuta después de los casos anteriores para no cambiar sus conteos.
+-- =============================================================================
+SELECT pg_temp.actuar_como('96000000-0000-0000-0000-00000000000a');
+SELECT is_empty($$ SELECT 1 FROM public.nomina_alumnas $$,
+  'Gestión sigue sin acceso directo a la vista administrativa');
+INSERT INTO resultado VALUES ('nomina_gestion', public.exportar_reporte('nomina',
+  p_instancia_id => 'f6100000-0000-0000-0000-00000000000a', p_formato => 'CSV'));
+SELECT is(
+  (SELECT row((valor ->> 'total')::int, valor -> 'encabezados' ->> 3, valor -> 'filas' -> 0 ->> 3)::text
+   FROM resultado WHERE clave = 'nomina_gestion'),
+  row(3, 'RUT', '27.160.001-1')::text,
+  'Nómina identificada: tres inscripciones locales, con RUT');
+SELECT ok(
+  (SELECT bool_and(f ->> 0 = 'Sede Reportes A')
+   FROM resultado, jsonb_array_elements(valor -> 'filas') f WHERE clave = 'nomina_gestion'),
+  'Todas las filas pertenecen a la sede autorizada');
+SELECT ok(
+  (SELECT valor::text LIKE '%Berta%' AND valor::text NOT LIKE '%Dana%'
+   FROM resultado WHERE clave = 'nomina_gestion'),
+  'Nombres presentes en modo identificado y sin datos de la otra sede');
+INSERT INTO resultado VALUES ('nomina_gestion_disociada', public.exportar_reporte('nomina',
+  p_sede_id => 'f6a00000-0000-0000-0000-00000000000a', p_disociado => true, p_formato => 'XLSX'));
+SELECT is(
+  (SELECT row((valor ->> 'total')::int, valor -> 'encabezados' ->> 3, valor -> 'filas' -> 0 ->> 3)::text
+   FROM resultado WHERE clave = 'nomina_gestion_disociada'),
+  row(3, 'Alumna', 'ALUMNA-001')::text,
+  'Nómina disociada: mismo número de filas con código');
+SELECT ok(
+  (SELECT valor::text NOT LIKE '%27.160.%' AND valor::text NOT LIKE '%Berta%'
+    AND NOT ((valor -> 'encabezados') ?| ARRAY['RUT', 'Nombres', 'Apellidos'])
+   FROM resultado WHERE clave = 'nomina_gestion_disociada'),
+  'La nómina disociada elimina nombres y RUT de encabezados y filas');
+SELECT is(
+  (SELECT valor FROM resultado WHERE clave = 'nomina_gestion_disociada'),
+  (SELECT valor FROM resultado WHERE clave = 'nomina'),
+  'La nómina disociada local coincide con la de Directiva para el mismo curso');
+SELECT ok(
+  (SELECT count(*) = 2 FROM public.consultar_auditoria(p_tipo => 'exportacion', p_usuaria => 'rep.gestion.a@ninaspro.cl')
+   WHERE detalle ->> 'tipo_reporte' = 'nomina' AND sede_id = 'f6a00000-0000-0000-0000-00000000000a'),
+  'Las dos exportaciones de Gestión se consultan en la auditoría');
+SELECT pg_temp.como_sistema();
+SELECT is(
+  (SELECT count(*) FROM public.auditoria_accesos_descargas
+   WHERE usuario_id = '96000000-0000-0000-0000-00000000000a' AND tipo_reporte = 'nomina'
+     AND filtro_sede_id = 'f6a00000-0000-0000-0000-00000000000a' AND cantidad_registros = 3
+     AND ((formato_archivo = 'CSV' AND NOT disociado AND cardinality(alumnas_incluidas) = 3)
+       OR (formato_archivo = 'XLSX' AND disociado AND cardinality(alumnas_incluidas) = 0))),
+  2::bigint, 'Auditoría registra formato, modo, sede y cantidad correctos para ambas descargas');
+SELECT pg_temp.actuar_como('96000000-0000-0000-0000-00000000000a');
+SELECT is(public.exportar_reporte('nomina',
+  p_sede_id => 'f6b00000-0000-0000-0000-00000000000b') ->> 'code', '42501',
+  'Gestión no exporta nómina de otra sede');
+SELECT is(public.exportar_reporte('nomina',
+  p_instancia_id => 'f6100000-0000-0000-0000-00000000000b', p_vista_previa => true) ->> 'code', '42501',
+  'Cambiar el ID del curso tampoco permite la vista previa ajena');
+SELECT is(public.exportar_reporte('nomina',
+  p_sede_id => 'f6a00000-0000-0000-0000-00000000000a',
+  p_instancia_id => 'f6100000-0000-0000-0000-00000000000b') ->> 'code', '42501',
+  'No se elude el permiso enviando sede propia y curso ajeno');
+SELECT is(pg_temp.eventos_denegados('96000000-0000-0000-0000-00000000000a', 'exportar_reporte'), 4::bigint,
+  'Los tres intentos rechazados se agregan al evento anterior');
+SELECT is((public.exportar_reporte('nomina', p_desde => public.hoy_chile() + 31,
+  p_vista_previa => true) ->> 'total')::int, 0,
+  'Período sin coincidencias: la nómina queda vacía');
+SELECT pg_temp.actuar_como('76000000-0000-0000-0000-000000000001');
+SELECT is(public.exportar_reporte('nomina') ->> 'code', '42501', 'Tutora no puede exportar nómina');
+SELECT pg_temp.actuar_como('56000000-0000-0000-0000-000000000001');
+SELECT is(public.exportar_reporte('nomina') ->> 'code', '42501', 'Alumna no puede exportar nómina');
+
+SELECT pg_temp.como_sistema();
+INSERT INTO public.usuarios_sedes (perfil_id, sede_id) VALUES
+  ('96000000-0000-0000-0000-00000000000a', 'f6b00000-0000-0000-0000-00000000000b');
+SELECT pg_temp.actuar_como('96000000-0000-0000-0000-00000000000a');
+SELECT throws_ok($$ SELECT public.exportar_reporte('nomina') $$, '22023',
+  'Elige una de tus sedes para exportar.', 'Con varias sedes hay que elegir una explícitamente');
+SELECT is((public.exportar_reporte('nomina', p_sede_id => 'f6b00000-0000-0000-0000-00000000000b',
+  p_vista_previa => true) ->> 'total')::int, 1, 'Gestión multisede puede elegir su segunda sede');
+SELECT is((public.exportar_reporte('nomina', p_sede_id => 'f6a00000-0000-0000-0000-00000000000a',
+  p_vista_previa => true) ->> 'total')::int, 3, 'Elegir la primera sede no mezcla las dos nóminas');
+SELECT pg_temp.como_sistema();
+DELETE FROM public.usuarios_sedes WHERE perfil_id = '96000000-0000-0000-0000-00000000000a';
+SELECT pg_temp.actuar_como('96000000-0000-0000-0000-00000000000a');
+SELECT is(public.exportar_reporte('nomina') ->> 'code', '42501', 'Gestión sin sedes no puede exportar');
 
 SELECT * FROM finish();
 ROLLBACK;

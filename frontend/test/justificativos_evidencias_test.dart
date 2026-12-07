@@ -254,23 +254,71 @@ void main() {
       expect(r.error, 'No tienes permiso para subir fotos a esta clase.');
     });
 
-    test('las fotos de la clase traen su URL firmada', () async {
+    test('las fotos de la clase se auditan antes de pedir su URL firmada', () async {
       final repo = SupabaseEvidenciasRepository(
-        cliente(
-          (r) => r.url.path.startsWith('/storage')
-              ? ok([
-                  {
-                    'path': 'clase-4/1731700000000.jpg',
-                    'signedURL': '/object/sign/evidencias/clase-4/1731700000000.jpg?token=t',
-                  },
-                ])
-              : ok([filaFoto]),
-        ),
+        cliente((r) {
+          if (r.url.path.startsWith('/storage')) {
+            return ok([
+              {
+                'path': 'clase-4/1731700000000.jpg',
+                'signedURL': '/object/sign/evidencias/clase-4/1731700000000.jpg?token=t',
+              },
+            ]);
+          }
+          if (r.url.path.endsWith('/rpc/registrar_descarga_archivo')) return ok({'ok': true});
+          return ok([filaFoto]);
+        }),
       );
       final fotos = await repo.fotos('clase-4');
       expect(fotos.single.url, contains('token=t'));
       expect(fotos.single.apta, isTrue);
       expect(pedidos.first.url.queryParameters['clase_id'], 'eq.clase-4');
+      expect(pedidos.map((p) => p.url.path).toList(), [
+        '/rest/v1/evidencias_fotograficas',
+        '/rest/v1/rpc/registrar_descarga_archivo',
+        '/storage/v1/object/sign/evidencias',
+      ]);
+      expect(jsonDecode(pedidos[1].body), {'p_bucket': 'evidencias', 'p_ruta': 'clase-4/1731700000000.jpg'});
+    });
+
+    test('no firma una foto cuya auditoría falló; las demás conservan su URL', () async {
+      const otraRuta = 'clase-4/denegada.jpg';
+      final repo = SupabaseEvidenciasRepository(
+        cliente((r) {
+          if (r.url.path.startsWith('/storage')) {
+            return ok([
+              {
+                'path': 'clase-4/1731700000000.jpg',
+                'signedURL': '/object/sign/evidencias/clase-4/1731700000000.jpg?token=t',
+              },
+            ]);
+          }
+          if (r.url.path.endsWith('/rpc/registrar_descarga_archivo')) {
+            return jsonDecode(r.body)['p_ruta'] == otraRuta
+                ? error(403, '42501', 'No tienes permiso.')
+                : ok({'ok': true});
+          }
+          return ok([filaFoto, {...filaFoto, 'id': 'foto-2', 'archivo_url': otraRuta}]);
+        }),
+      );
+      final fotos = await repo.fotos('clase-4');
+      expect(fotos.first.url, contains('token=t'));
+      expect(fotos.last.url, isNull);
+      expect(pedidos.where((p) => p.url.path.endsWith('/rpc/registrar_descarga_archivo')).length, 2);
+      final firma = pedidos.singleWhere((p) => p.url.path.startsWith('/storage'));
+      expect(jsonDecode(firma.body)['paths'], ['clase-4/1731700000000.jpg']);
+      expect(pedidos.last, same(firma));
+    });
+
+    test('sin auditoría exitosa conserva las fichas, pero no pide URLs', () async {
+      final repo = SupabaseEvidenciasRepository(
+        cliente((r) => r.url.path.endsWith('/rpc/registrar_descarga_archivo')
+            ? error(500, 'XX000', 'internal')
+            : ok([filaFoto])),
+      );
+      final fotos = await repo.fotos('clase-4');
+      expect(fotos.single.url, isNull);
+      expect(pedidos.any((p) => p.url.path.startsWith('/storage')), isFalse);
     });
 
     test('las evidencias pendientes vienen de su vista (US-20)', () async {

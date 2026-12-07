@@ -9,7 +9,7 @@ import '../tutora/ajustes_tutora_screen.dart';
 /// Gestión. Sus [accesos] los registra [GestionMobileScreen]: la clase de hoy,
 /// la gestión de la sede (justificativos, alertas, evidencias, tutoras, roles,
 /// calendario, voluntariado y exportación) y su trabajo como tutora. Los accesos,
-/// la administración de alumnas y la auditoría siguen siendo de la Directiva.
+/// la auditoría se limita a las sedes asignadas; la administración de alumnas sigue siendo de Directiva.
 class AjustesGestionScreen extends StatelessWidget {
   final SesionUsuario sesion;
   final VoluntariadoRepository? voluntariado;

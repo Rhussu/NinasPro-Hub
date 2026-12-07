@@ -33,3 +33,7 @@ assignees: ""
 - [ ] Backend / Lógica: Tablas `auditoria_cambios_datos` y `auditoria_accesos_descargas` con campos JSONB para deltas.
 - [ ] Backend / Lógica: Triggers en PostgreSQL para capturar eventos de inserción, actualización y eliminación en tablas sensibles (`alumnas`, `asistencia_alumnas`, `justificativos_inasistencia`).
 - [ ] Pruebas mínimas: TC-16 (Verificación de conservación de valor anterior, autora y fecha en modificación de asistencia, y comprobación de inmutabilidad ante intento de UPDATE/DELETE).
+
+### Implementación preliminar de acceso a archivos (RF-12)
+- RPC `registrar_descarga_archivo(p_bucket, p_ruta)`: valida el permiso y el vínculo con el registro de autorización o evidencia, registra la solicitud y devuelve confirmación antes de que Flutter pida la URL firmada.
+- Se conservan las políticas privadas de Storage y la inmutabilidad de las bitácoras. No se interceptan las llamadas directas de Storage, ni se certifica la descarga de bytes.

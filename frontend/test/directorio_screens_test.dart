@@ -292,6 +292,88 @@ void main() {
     expect(find.text('Fernanda Pizarro León'), findsOneWidget);
   });
 
+  testWidgets('auditoría pagina 50 filas, conserva navegación y reinicia al filtrar', (tester) async {
+    reportes.eventos
+      ..clear()
+      ..addAll([
+        for (var i = 0; i < 105; i++)
+          EventoAuditoria(
+            id: 'paginacion-$i',
+            fecha: DateTime(2026, 12, 1).add(Duration(minutes: i)),
+            tipo: TipoEventoAuditoria.modificacion,
+            usuariaNombre: i == 0 ? 'Usuaria especial' : 'Usuaria de prueba',
+            descripcion: 'Evento de prueba $i',
+          ),
+      ]);
+    await abrir(tester, DirectorioAuditoriaView(repository: reportes));
+
+    int filas() => tester.widget<DataTable>(find.byType(DataTable)).rows.length;
+    OutlinedButton boton(String texto) =>
+        tester.widget<OutlinedButton>(find.widgetWithText(OutlinedButton, texto));
+
+    expect(filas(), 50);
+    expect(find.text('Página 1'), findsOneWidget);
+    expect(find.text('Evento de prueba 104'), findsOneWidget);
+    expect(find.text('Evento de prueba 54'), findsNothing);
+    expect(boton('Anterior').onPressed, isNull);
+
+    await tester.tap(find.text('Siguiente'));
+    await tester.pumpAndSettle();
+    expect(filas(), 50);
+    expect(find.text('Página 2'), findsOneWidget);
+    expect(find.text('Evento de prueba 54'), findsOneWidget);
+    expect(find.text('Evento de prueba 104'), findsNothing);
+
+    await tester.tap(find.text('Siguiente'));
+    await tester.pumpAndSettle();
+    expect(filas(), 5);
+    expect(find.text('Página 3'), findsOneWidget);
+    expect(find.text('Evento de prueba 0'), findsOneWidget);
+    expect(boton('Siguiente').onPressed, isNull);
+
+    await tester.tap(find.text('Anterior'));
+    await tester.pumpAndSettle();
+    expect(filas(), 50);
+    expect(find.text('Página 2'), findsOneWidget);
+
+    await tester.enterText(find.widgetWithText(TextField, 'Usuaria (nombre o correo)'), 'especial');
+    await tester.tap(find.text('Buscar'));
+    await tester.pumpAndSettle();
+    expect(filas(), 1);
+    expect(find.text('Evento de prueba 0'), findsOneWidget);
+    expect(find.text('Siguiente'), findsNothing);
+
+    await tester.tap(find.text('Limpiar filtros'));
+    await tester.pumpAndSettle();
+    expect(filas(), 50);
+    expect(find.text('Página 1'), findsOneWidget);
+  });
+
+  testWidgets('auditoría distingue y filtra las solicitudes de acceso a archivos (RF-12)', (tester) async {
+    reportes.eventos.add(EventoAuditoria(
+      id: 'archivo-1',
+      fecha: DateTime(2026, 11, 20),
+      tipo: TipoEventoAuditoria.descargaArchivo,
+      usuariaNombre: 'Directiva',
+      sedeNombre: 'Sede Beauchef',
+      descripcion: 'Solicitó acceso al respaldo de autorización · PDF',
+      alumnaRut: '22.341.890-2',
+      detalle: const {'bucket': 'autorizaciones', 'archivo_id': 'aut-1'},
+    ));
+    await abrir(tester, DirectorioAuditoriaView(repository: reportes));
+    expect(find.text('4 eventos'), findsOneWidget);
+    final filtro = find.byType(FiltroDesplegable<TipoEventoAuditoria>);
+    await tester.tap(filtro);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Acceso a archivo').last);
+    await tester.pumpAndSettle();
+    expect(find.text('1 evento'), findsOneWidget);
+    expect(find.text('Acceso denegado'), findsNothing);
+    await tester.tap(find.textContaining('Solicitó acceso al respaldo'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('"autorizaciones"'), findsOneWidget);
+  });
+
   testWidgets('la auditoría sin conexión lo explica', (tester) async {
     reportes.sinConexion = true;
     await abrir(tester, DirectorioAuditoriaView(repository: reportes));

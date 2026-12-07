@@ -7,6 +7,7 @@ import 'package:ninas_pro_hub/repositories/justificativos_repository.dart';
 import 'package:ninas_pro_hub/screens/ajustes/accesos_rol.dart';
 import 'package:ninas_pro_hub/screens/directorio/directorio_widgets.dart';
 import 'package:ninas_pro_hub/screens/directorio/directorio_exportar_view.dart';
+import 'package:ninas_pro_hub/screens/directorio/directorio_auditoria_view.dart';
 import 'package:ninas_pro_hub/screens/hub_shell_screen.dart';
 import 'package:ninas_pro_hub/screens/tutora/inicio_tutora_widgets.dart';
 import 'package:ninas_pro_hub/widgets/ninaspro_recursos_curso.dart';
@@ -259,7 +260,7 @@ void main() {
       justificativos = FakeJustificativosRepository(clase: clase);
     });
 
-    testWidgets('Ajustes llega a la clase, a la gestión de la sede y a exportar reportes', (tester) async {
+    testWidgets('Ajustes llega a la clase, a la gestión de la sede y a exportar reportes y a la auditoría', (tester) async {
       await abrirShell(tester, SesionesDemo.gestion);
 
       const entradaDeAccion = {
@@ -287,14 +288,15 @@ void main() {
         'Calendario de clases',
         'Voluntariado de la sede',
         'Exportar reportes',
+        'Auditoría',
         'Mi asistencia',
         'Recursos del curso',
       ]) {
         expect(find.widgetWithText(ListTile, entrada), findsOneWidget, reason: 'falta la entrada $entrada');
       }
       expect(find.text('1 por contactar'), findsOneWidget);
-      // RF-11: exportar reportes se habilita; las demás restricciones del MVP se conservan.
-      for (final ajena in ['Auditoría', 'Accesos', 'Nómina de alumnas', 'Gestión en todas las sedes']) {
+      // RF-11/RF-12: exportar y consultar auditoría de la sede, sin administrar alumnas.
+      for (final ajena in ['Accesos', 'Nómina de alumnas', 'Gestión en todas las sedes']) {
         expect(find.text(ajena), findsNothing, reason: 'Gestión no ve $ajena');
       }
     });
@@ -345,6 +347,12 @@ void main() {
       await tester.pageBack();
       await tester.pumpAndSettle();
 
+      await tocar(tester, 'Auditoría');
+      expect(barra('Auditoría'), findsOneWidget);
+      expect(tester.widget<DirectorioAuditoriaView>(find.byType(DirectorioAuditoriaView)).soloSedesAsignadas, isTrue);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
       // La bandeja completa, con sus filtros y el botón para ingresar el aviso de una apoderada
       await tocar(tester, 'Justificativos');
       expect(barra('Justificativos'), findsOneWidget);
@@ -376,6 +384,7 @@ void main() {
       await abrirAjustes(tester);
       enOrden(tester, ['MI ASISTENCIA', 'MI PROGRESO', 'MI CURSO', 'MI PERFIL', 'APODERADO/A', 'CUENTA']);
       expect(find.text('Exportar reportes'), findsNothing);
+      expect(find.text('Auditoría'), findsNothing);
       for (final ajena in ['LA CLASE DE HOY', 'Asistencia de tutoras', 'Justificativos', 'Roles de la clase']) {
         expect(find.text(ajena), findsNothing, reason: 'la alumna no ve $ajena');
       }

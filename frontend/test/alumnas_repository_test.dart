@@ -426,12 +426,42 @@ void main() {
       expect(r.error, startsWith('No pudimos guardar'));
     });
 
-    test('el respaldo se abre con una URL firmada de corta duración', () async {
-      final repo = crear((_) => ok({'signedURL': '/object/sign/autorizaciones/alumna-1/firma.pdf?token=t'}));
+    test('el respaldo se audita antes de firmar una URL de corta duración', () async {
+      final repo = crear(
+        (r) => r.url.path.startsWith('/rest/')
+            ? ok({'ok': true, 'evento_id': 'ev-1'})
+            : ok({'signedURL': '/object/sign/autorizaciones/alumna-1/firma.pdf?token=t'}),
+      );
       final r = await repo.urlRespaldo('alumna-1/firma.pdf');
-      expect(pedidos.single.url.path, '/storage/v1/object/sign/autorizaciones/alumna-1/firma.pdf');
-      expect(jsonDecode(pedidos.single.body), {'expiresIn': 60});
+      expect(pedidos.map((p) => p.url.path).toList(), [
+        '/rest/v1/rpc/registrar_descarga_archivo',
+        '/storage/v1/object/sign/autorizaciones/alumna-1/firma.pdf',
+      ]);
+      expect(jsonDecode(pedidos.first.body), {'p_bucket': 'autorizaciones', 'p_ruta': 'alumna-1/firma.pdf'});
+      expect(jsonDecode(pedidos.last.body), {'expiresIn': 60});
       expect(r.valor, contains('token=t'));
+    });
+
+    test('si la RPC rechaza el respaldo no se pide URL ni se abre el archivo', () async {
+      final repo = crear((_) => error(403, '42501', 'No tienes permiso.'));
+      final r = await repo.urlRespaldo('alumna-1/firma.pdf');
+      expect(pedidos.single.url.path, '/rest/v1/rpc/registrar_descarga_archivo');
+      expect(r.valor, isNull);
+      expect(r.error, contains('No pudimos registrar'));
+    });
+
+    test('una respuesta sin confirmación de auditoría nunca se trata como permiso', () async {
+      final repo = crear((_) => ok({'ok': false}));
+      final r = await repo.urlRespaldo('alumna-1/firma.pdf');
+      expect(pedidos.single.url.path, '/rest/v1/rpc/registrar_descarga_archivo');
+      expect(r.valor, isNull);
+    });
+
+    test('un error de auditoría impide abrir el respaldo', () async {
+      final repo = crear((_) => error(500, 'XX000', 'internal'));
+      final r = await repo.urlRespaldo('alumna-1/firma.pdf');
+      expect(pedidos.single.url.path, '/rest/v1/rpc/registrar_descarga_archivo');
+      expect(r.valor, isNull);
     });
   });
 }

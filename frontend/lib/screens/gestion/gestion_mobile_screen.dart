@@ -18,6 +18,7 @@ import '../ajustes/accesos_rol.dart';
 import '../calendario/calendario_screen.dart';
 import '../directorio/directorio_voluntariado_view.dart';
 import '../directorio/directorio_exportar_view.dart';
+import '../directorio/directorio_auditoria_view.dart';
 import '../tutora/accesos_clase.dart';
 import '../tutora/clase_sesion_controller.dart';
 import '../tutora/clase_sesion_views.dart';
@@ -422,6 +423,18 @@ class _GestionMobileScreenState extends State<GestionMobileScreen> {
           titulo: 'Exportar reportes',
           subtitulo: 'Asistencia, nómina y participación de tu sede',
           abrir: widget.reportes == null || catalogo == null || widget.sesion.sedes.isEmpty ? null : _abrirExportar,
+          sinConexion: 'Necesitas conexión y una sede asignada.',
+        ),
+        AccesoRol(
+          icono: Icons.policy_rounded,
+          titulo: 'Auditoría',
+          subtitulo: 'Registro de acciones de tus sedes asignadas',
+          abrir: widget.reportes == null || widget.sesion.sedes.isEmpty
+              ? null
+              : () => _abrirPantallaClase(
+                  'Auditoría',
+                  DirectorioAuditoriaView(repository: widget.reportes!, soloSedesAsignadas: true),
+                ),
           sinConexion: 'Necesitas conexión y una sede asignada.',
         ),
         AccesoRol(
