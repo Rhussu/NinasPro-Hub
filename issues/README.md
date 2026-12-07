@@ -84,4 +84,5 @@ Las historias afectadas tienen al final una sección *Ajustes del MVP* con el de
 - **Justificativos:** solo texto, sin adjuntos (US-36 fuera del MVP). Una clase justificada cuenta como ausente; el justificativo aceptado solo baja la meta al 70 %, una vez (US-16, 25, 35, 37).
 - **Alertas de deserción:** 3 inasistencias seguidas, sin niveles de riesgo (US-39, US-40).
 - **Navegación:** la pantalla principal de cada rol es un resumen con accesos rápidos; **Ajustes** llega a todo lo que el rol puede ver o hacer, con las mismas vistas.
-- **Fuera del MVP:** US-36 (adjuntos), US-41 y US-42 (encuestas).
+- **Encuesta mensual (US-41, US-42, agregadas el 2026-12-07):** se abre sola el día 25 por 14 días, con las mismas 10 preguntas cada mes. Los resultados los ve solo el Equipo de Gestión de la sede.
+- **Fuera del MVP:** US-36 (adjuntos).
