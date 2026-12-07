@@ -34,6 +34,27 @@ class FakeReportesRepository implements ReportesRepository {
   /// Si es true, los reportes no tienen filas
   bool vacio = false;
 
+  @override
+  Future<Resultado<ReportePatrocinadores>> reportePatrocinadores({
+    required String cursoId,
+    required String periodo,
+  }) async {
+    if (rechazo != null) return Resultado.error(rechazo);
+    return Resultado.ok(
+      ReportePatrocinadores(
+        cursoCodigo: 'PCB',
+        cursoNombre: 'Programación Competitiva Básica',
+        periodo: periodo,
+        sedes: 2,
+        sesionesRealizadas: 8,
+        presentes: 64,
+        registrosAsistencia: 80,
+        porcentajeAsistencia: 80.0,
+        fotosAptas: 6,
+      ),
+    );
+  }
+
   FakeReportesRepository({
     List<ResumenSedeReporte>? resumen,
     List<SerieAsistencia>? series,

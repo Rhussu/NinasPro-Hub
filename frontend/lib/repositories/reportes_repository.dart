@@ -270,6 +270,34 @@ class Reporte {
   const Reporte({required this.encabezados, required this.filas, required this.total});
 }
 
+/// Cifras agregadas y fotos aptas para rendir cuentas a patrocinadores (RF-15)
+@immutable
+class ReportePatrocinadores {
+  final String cursoCodigo;
+  final String cursoNombre;
+  final String periodo;
+  final int sedes;
+  final int sesionesRealizadas;
+  final int presentes;
+  final int registrosAsistencia;
+  final double? porcentajeAsistencia;
+  final int fotosAptas;
+  final List<String> fotosUrls;
+
+  const ReportePatrocinadores({
+    required this.cursoCodigo,
+    required this.cursoNombre,
+    required this.periodo,
+    required this.sedes,
+    required this.sesionesRealizadas,
+    required this.presentes,
+    required this.registrosAsistencia,
+    this.porcentajeAsistencia,
+    required this.fotosAptas,
+    this.fotosUrls = const [],
+  });
+}
+
 /// Tipo de evento de la bitácora (US-23, US-24)
 enum TipoEventoAuditoria {
   modificacion('modificacion', 'Modificación'),
@@ -341,6 +369,12 @@ abstract class ReportesRepository {
   /// Todas las filas; la descarga queda en la auditoría (US-22 E2)
   Future<Resultado<Reporte>> exportar(FiltroReporte filtro, FormatoExportacion formato);
 
+  /// Reporte agregado por curso y período para patrocinadores (RF-15)
+  Future<Resultado<ReportePatrocinadores>> reportePatrocinadores({
+    required String cursoId,
+    required String periodo,
+    });
+
   /// Bitácora filtrada, del evento más reciente al más antiguo (US-24)
   Future<List<EventoAuditoria>> auditoria({
     DateTime? desde,
@@ -358,6 +392,23 @@ class MapeoReportes {
     String dos(int n) => n.toString().padLeft(2, '0');
     return '${f.year}-${dos(f.month)}-${dos(f.day)}';
   }
+
+  static ReportePatrocinadores patrocinadores(Map<String, dynamic> r) {
+  final curso = (r['curso'] as Map<String, dynamic>?) ?? const {};
+  final asistencia = (r['asistencia'] as Map<String, dynamic>?) ?? const {};
+  return ReportePatrocinadores(
+    cursoCodigo: curso['codigo'] as String? ?? '',
+    cursoNombre: curso['nombre'] as String? ?? '',
+    periodo: r['periodo'] as String? ?? '',
+    sedes: (r['sedes'] as num?)?.toInt() ?? 0,
+    sesionesRealizadas: (r['sesiones_realizadas'] as num?)?.toInt() ?? 0,
+    presentes: (asistencia['presentes'] as num?)?.toInt() ?? 0,
+    registrosAsistencia: (asistencia['registros'] as num?)?.toInt() ?? 0,
+    porcentajeAsistencia: (asistencia['porcentaje'] as num?)?.toDouble(),
+    fotosAptas: (r['fotos_aptas'] as num?)?.toInt() ?? 0,
+    fotosUrls: [for (final u in (r['fotos'] as List<dynamic>? ?? const [])) '$u'],
+  );
+}
 
   static ResumenSedeReporte resumen(Map<String, dynamic> f) => ResumenSedeReporte(
     sedeId: f['sede_id'] as String,
@@ -623,6 +674,25 @@ class SupabaseReportesRepository implements ReportesRepository {
 
   @override
   Future<Resultado<Reporte>> exportar(FiltroReporte filtro, FormatoExportacion formato) => _reporte(filtro, formato);
+
+  @override
+  Future<Resultado<ReportePatrocinadores>> reportePatrocinadores({
+    required String cursoId,
+    required String periodo,
+    }) async {
+      try {
+       final respuesta = await _client.rpc(
+        'reporte_patrocinadores',
+        params: {'p_curso_id': cursoId, 'p_periodo': periodo.trim()},
+    );
+       return Resultado.ok(MapeoReportes.patrocinadores(respuesta as Map<String, dynamic>));
+       } on PostgrestException catch (e) {
+        return Resultado.error(switch (e.code) {
+      '22023' || '42501' || 'P0001' => e.message,
+      _ => _mensajeError,
+    });
+  }
+}
 
   Future<Resultado<Reporte>> _reporte(FiltroReporte filtro, FormatoExportacion? formato) async {
     try {

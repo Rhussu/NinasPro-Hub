@@ -30,6 +30,8 @@ import 'encuestas_resultados_view.dart';
 import 'evidencias_pendientes_view.dart';
 import 'gestion_tutoras_views.dart';
 import 'justificativos_gestion.dart';
+import '../../repositories/accesos_repository.dart';
+import '../accesos/accesos_view.dart';
 
 /// Pantalla móvil para el Equipo de Gestión de Sede en NiñasPro Hub.
 ///
@@ -65,8 +67,11 @@ class GestionMobileScreen extends StatefulWidget {
   /// Calendario de clases de la sede (US-03)
   final CatalogoRepository? catalogo;
 
-  /// Voluntariado de la sede en solo lectura (US-32)
+  /// Voluntariado de la sede (US-32, RF-1)
   final VoluntariadoRepository? voluntariado;
+
+  /// Autorización de correos de alumnas de la sede (RF-2)
+  final AccesosRepository? accesosRepository;
 
   /// Editor de la planificación de las clases de la sede (RF-13)
   final PlanificacionRepository? planificacion;
@@ -87,6 +92,7 @@ class GestionMobileScreen extends StatefulWidget {
     this.alertas,
     this.catalogo,
     this.voluntariado,
+    this.accesosRepository,
     this.planificacion,
     this.encuestas,
     this.accesos,
@@ -450,12 +456,28 @@ class _GestionMobileScreenState extends State<GestionMobileScreen> {
         AccesoRol(
           icono: Icons.volunteer_activism_rounded,
           titulo: 'Voluntariado de la sede',
-          subtitulo: 'Fichas, adhesión y cursos, en solo lectura',
+          subtitulo: 'Asigna o quita tutoras en los cursos de tu sede',
           abrir: voluntariado == null || catalogo == null
               ? null
               : () => _abrirPantallaClase(
                   'Voluntariado',
-                  DirectorioVoluntariadoView(repository: voluntariado, catalogo: catalogo, soloLectura: true),
+                  DirectorioVoluntariadoView(
+                    repository: voluntariado,
+                    catalogo: catalogo,
+                    soloLectura: true,
+                    puedeAsignarCursos: true,
+                  ),
+                ),
+        ),
+        AccesoRol(
+          icono: Icons.vpn_key_rounded,
+          titulo: 'Accesos de alumnas',
+          subtitulo: 'Autoriza correos de alumnas de tu sede para crear su cuenta',
+          abrir: widget.accesosRepository == null
+              ? null
+              : () => _abrirPantallaClase(
+                  'Accesos de alumnas',
+                  AccesosView(repository: widget.accesosRepository!, sesion: widget.sesion),
                 ),
         ),
       ]),
