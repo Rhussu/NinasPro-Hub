@@ -138,7 +138,8 @@ class _GestionMobileScreenState extends State<GestionMobileScreen> {
     final justificativos = widget.justificativos;
     if (justificativos != null) {
       // Aprobar, registrar o eliminar cambia la asistencia: se relee la clase
-      _bandeja = BandejaJustificativosController(justificativos, alCambiarAsistencia: _clase.cargarCursoActual);
+      _bandeja = BandejaJustificativosController(justificativos, alCambiarAsistencia: _clase.cargarCursoActual)
+        ..fijarCurso(_delCurso);
     }
     widget.accesos?.registrar(_construirAccesos);
     _cargarDatos();
@@ -161,6 +162,7 @@ class _GestionMobileScreenState extends State<GestionMobileScreen> {
 
   Future<void> _cargarDatos() async {
     await _clase.cargar();
+    _bandeja?.fijarCurso(_delCurso);
     await _bandeja?.cargar();
     await _cargarEvidenciasPendientes();
     await _cargarAlertas();
@@ -214,13 +216,20 @@ class _GestionMobileScreenState extends State<GestionMobileScreen> {
     if (repo == null) return;
     await _abrirPantallaClase(
       'Alertas de deserción',
-      AlertasDesercionView(repository: repo, alCambiar: _refrescarAlertas),
+      AlertasDesercionView(
+        repository: repo,
+        alCambiar: _refrescarAlertas,
+        delCurso: _delCurso,
+        esDeOtroCurso: _deOtroCurso,
+      ),
     );
     await _refrescarAlertas();
   }
 
   Future<void> _elegirCurso(String instanciaId) async {
     await _clase.elegirCurso(instanciaId);
+    // Justificativos, evidencias, consentimientos y alertas pasan al curso elegido
+    _bandeja?.fijarCurso(_delCurso);
     await _cargarMiAsistencia();
     if (!mounted) return;
     setState(() {});
@@ -262,7 +271,26 @@ class _GestionMobileScreenState extends State<GestionMobileScreen> {
     mostrarModalRegistrarJustificativo(context, bandeja, _clase);
   }
 
-  List<AlertaDesercionDetalle> get _alertasActivas => _alertas.where((a) => !a.atendida).toList();
+  List<AlertaDesercionDetalle> get _alertasActivas =>
+      _alertas.where((a) => !a.atendida && _delCurso(a.instanciaId)).toList();
+
+  /// Lo de abajo del inicio sigue al curso elegido arriba. Lo de un curso que no
+  /// está en el selector (por ejemplo, uno ya terminado) se muestra igual, para
+  /// no esconder pendientes.
+  bool _delCurso(String? instanciaId) {
+    final curso = _clase.curso;
+    if (curso == null || instanciaId == null || instanciaId == curso.id) return true;
+    return !_clase.cursos.any((c) => c.id == instanciaId);
+  }
+
+  /// La tarjeta muestra su curso y sede solo si no es el elegido arriba
+  bool _deOtroCurso(String? instanciaId) => instanciaId != null && instanciaId != _clase.curso?.id;
+
+  List<EvidenciaPendiente> get _evidenciasDelCurso =>
+      _evidenciasPendientes.where((e) => _delCurso(e.instanciaId)).toList();
+
+  List<ConsentimientoPendiente> get _consentimientosDelCurso =>
+      _consentimientos.where((c) => _delCurso(c.instanciaId)).toList();
 
   // Carga mi registro individual como tutora: asistencia y rol por clase (US-33)
   Future<void> _cargarMiAsistencia() async {
@@ -371,7 +399,7 @@ class _GestionMobileScreenState extends State<GestionMobileScreen> {
     if (!mounted) return;
     await _abrirPantallaClase(
       'Evidencias pendientes (> 48 h)',
-      EvidenciasPendientesView(pendientes: _evidenciasPendientes),
+      EvidenciasPendientesView(pendientes: _evidenciasDelCurso, esDeOtroCurso: (e) => _deOtroCurso(e.instanciaId)),
     );
   }
 
@@ -450,19 +478,19 @@ class _GestionMobileScreenState extends State<GestionMobileScreen> {
         AccesoRol(
           icono: Icons.verified_user_rounded,
           titulo: 'Consentimientos pendientes',
-          subtitulo: _consentimientos.isEmpty
+          subtitulo: _consentimientosDelCurso.isEmpty
               ? 'Autorizaciones de datos al día'
-              : _consentimientos.length == 1
+              : _consentimientosDelCurso.length == 1
               ? '1 alumna sin autorización tras 2 sesiones'
-              : '${_consentimientos.length} alumnas sin autorización tras 2 sesiones',
+              : '${_consentimientosDelCurso.length} alumnas sin autorización tras 2 sesiones',
           abrir: widget.alertas == null ? null : _abrirConsentimientos,
         ),
         AccesoRol(
           icono: Icons.no_photography_rounded,
           titulo: 'Evidencias pendientes (> 48 h)',
-          subtitulo: _evidenciasPendientes.isEmpty
+          subtitulo: _evidenciasDelCurso.isEmpty
               ? 'Fotos al día'
-              : '${_evidenciasPendientes.length} clases sin foto',
+              : '${_evidenciasDelCurso.length} clases sin foto',
           abrir: widget.evidencias == null ? null : _abrirEvidenciasPendientes,
         ),
         AccesoRol(
@@ -723,11 +751,11 @@ class _GestionMobileScreenState extends State<GestionMobileScreen> {
           isDark,
           icon: Icons.no_photography_outlined,
           titulo: 'Evidencias pendientes (> 48 h)',
-          cantidad: _evidenciasPendientes.length,
+          cantidad: _evidenciasDelCurso.length,
           color: NinasProColors.accent700,
         ),
         const SizedBox(height: 10),
-        if (_evidenciasPendientes.isEmpty)
+        if (_evidenciasDelCurso.isEmpty)
           _buildEstadoVacio(
             isDark,
             icon: Icons.photo_library_rounded,
@@ -735,25 +763,25 @@ class _GestionMobileScreenState extends State<GestionMobileScreen> {
             mensaje: 'Todas las clases realizadas tienen su foto de evidencia.',
           )
         else
-          ..._evidenciasPendientes.map((e) => Padding(
+          ..._evidenciasDelCurso.map((e) => Padding(
                 padding: const EdgeInsets.only(bottom: 10),
-                child: TarjetaEvidenciaPendiente(evidencia: e),
+                child: TarjetaEvidenciaPendiente(evidencia: e, conCurso: _deOtroCurso(e.instanciaId)),
               )),
         const SizedBox(height: 20),
 
         // Preinscritas sin autorización de datos tras 2 sesiones (RF-4 E1): solo si hay
-        if (_consentimientos.isNotEmpty) ...[
+        if (_consentimientosDelCurso.isNotEmpty) ...[
           _buildEncabezadoSeccion(
             isDark,
             icon: Icons.verified_user_outlined,
             titulo: 'Consentimientos pendientes',
-            cantidad: _consentimientos.length,
+            cantidad: _consentimientosDelCurso.length,
             color: NinasProColors.warning700,
           ),
           const SizedBox(height: 10),
           const NotaConsentimientosPendientes(),
           const SizedBox(height: 10),
-          ..._consentimientos.take(3).map((p) => Padding(
+          ..._consentimientosDelCurso.take(3).map((p) => Padding(
                 padding: const EdgeInsets.only(bottom: 10),
                 child: TarjetaConsentimientoPendiente(pendiente: p),
               )),
@@ -763,7 +791,7 @@ class _GestionMobileScreenState extends State<GestionMobileScreen> {
               onPressed: _abrirConsentimientos,
               icon: const Icon(Icons.list_alt_rounded, size: 18),
               label: Text(
-                _consentimientos.length > 3 ? 'Ver las ${_consentimientos.length} pendientes' : 'Ver los pendientes',
+                _consentimientosDelCurso.length > 3 ? 'Ver las ${_consentimientosDelCurso.length} pendientes' : 'Ver los pendientes',
               ),
             ),
           ),
@@ -778,6 +806,8 @@ class _GestionMobileScreenState extends State<GestionMobileScreen> {
             titulo: 'Alertas de deserción',
             cantidad: alertas.length,
             color: NinasProColors.warning700,
+            // La nota metodológica, a pantalla completa al tocar la (i) (US-40 E3)
+            info: const BotonNotaAlertas(),
           ),
           const SizedBox(height: 10),
           if (alertas.isEmpty)
@@ -788,11 +818,13 @@ class _GestionMobileScreenState extends State<GestionMobileScreen> {
               mensaje: 'Ninguna alumna acumula inasistencias seguidas. ¡Sigan así!',
             )
           else ...[
-            const NotaMetodologicaAlertas(),
-            const SizedBox(height: 10),
             ...alertas.take(3).map((a) => Padding(
                   padding: const EdgeInsets.only(bottom: 10),
-                  child: TarjetaAlertaDesercion(alerta: a, onRegistrarContacto: () => _registrarContacto(a)),
+                  child: TarjetaAlertaDesercion(
+                    alerta: a,
+                    onRegistrarContacto: () => _registrarContacto(a),
+                    conCurso: _deOtroCurso(a.instanciaId),
+                  ),
                 )),
           ],
           Align(
@@ -820,15 +852,23 @@ class _GestionMobileScreenState extends State<GestionMobileScreen> {
     required String titulo,
     required int cantidad,
     required Color color,
+    Widget? info,
   }) {
     return Row(
       children: [
         Icon(icon, size: 20, color: color),
         const SizedBox(width: 8),
         Expanded(
-          child: Text(
-            titulo,
-            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+          child: Row(
+            children: [
+              Flexible(
+                child: Text(
+                  titulo,
+                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                ),
+              ),
+              ?info,
+            ],
           ),
         ),
         Container(

@@ -141,6 +141,7 @@ void main() {
         'color_hex': '#1D5CA5',
         'es_requerido': true,
         'pasa_lista_tutoras': false,
+        'toma_foto_evidencia': false,
         'activo': false,
       });
 
