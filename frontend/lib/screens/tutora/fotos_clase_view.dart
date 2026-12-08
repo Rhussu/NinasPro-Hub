@@ -36,46 +36,76 @@ class FotosClaseView extends StatefulWidget {
   State<FotosClaseView> createState() => _FotosClaseViewState();
 }
 
+/// Sobre este número de fotos sin subir se avisa: el navegador las guarda en memoria
+const maximoFotosSinSubir = 10;
+
 class _FotosClaseViewState extends State<FotosClaseView> {
   List<EvidenciaFoto> _fotos = const [];
+
+  /// Fotos de esta clase que siguen en el celular (RF-9 E1)
+  List<FotoPendiente> _sinSubir = const [];
+
+  /// Fotos sin subir de todas las clases de la usuaria
+  int _totalSinSubir = 0;
   bool _cargando = true;
   String? _error;
 
   /// Paso en curso al agregar una foto (comprimiendo o subiendo)
   String? _procesando;
 
+  /// Descarta la respuesta de una carga que ya quedó vieja
+  int _carga = 0;
+
   ClaseSesionController get _clase => widget.controller;
 
   @override
   void initState() {
     super.initState();
+    widget.evidencias?.cambiosPendientes?.addListener(_alCambiarCola);
     _cargar();
   }
 
-  Future<void> _cargar() async {
+  @override
+  void dispose() {
+    widget.evidencias?.cambiosPendientes?.removeListener(_alCambiarCola);
+    super.dispose();
+  }
+
+  /// Al subirse una foto guardada, pasa de "pendiente" a la lista de la clase
+  void _alCambiarCola() {
+    if (_procesando == null) _cargar(silenciosa: true);
+  }
+
+  Future<void> _cargar({bool silenciosa = false}) async {
     final repo = widget.evidencias;
     if (repo == null || _clase.sesionId.isEmpty) {
       setState(() => _cargando = false);
       return;
     }
-    setState(() {
-      _cargando = true;
-      _error = null;
-    });
-    try {
-      final fotos = await repo.fotos(_clase.sesionId);
-      if (!mounted) return;
+    final carga = ++_carga;
+    if (!silenciosa) {
       setState(() {
-        _fotos = fotos;
-        _cargando = false;
-      });
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _cargando = false;
-        _error = 'No pudimos cargar las fotos de la clase. Revisa tu conexión.';
+        _cargando = true;
+        _error = null;
       });
     }
+    // Las guardadas en el celular se muestran aunque no haya conexión
+    final sinSubir = await repo.pendientesDeSubir();
+    List<EvidenciaFoto>? fotos;
+    String? error;
+    try {
+      fotos = await repo.fotos(_clase.sesionId);
+    } catch (_) {
+      error = 'No pudimos cargar las fotos de la clase. Revisa tu conexión.';
+    }
+    if (!mounted || carga != _carga) return;
+    setState(() {
+      _sinSubir = [for (final f in sinSubir) if (f.claseId == _clase.sesionId) f];
+      _totalSinSubir = sinSubir.length;
+      if (fotos != null) _fotos = fotos;
+      _error = error;
+      _cargando = false;
+    });
   }
 
   void _avisar(String texto, Color color) {
@@ -114,12 +144,21 @@ class _FotosClaseViewState extends State<FotosClaseView> {
     );
     if (!mounted) return;
     setState(() => _procesando = null);
-    if (!r.ok) return _avisar('⚠️ ${r.error}', NinasProColors.error700);
-    _avisar(
-      '📸 Foto comprimida (${r.valor!.pesoEtiqueta}) y vinculada a la clase'
-      '${aptitud.apta ? '.' : ' como respaldo interno.'}',
-      NinasProColors.success700,
-    );
+    switch (r.estado) {
+      case EstadoGuardado.rechazado:
+        return _avisar('⚠️ ${r.mensaje}', NinasProColors.error700);
+      case EstadoGuardado.pendiente:
+        _avisar(
+          '📶 Sin conexión: la foto quedó guardada en tu celular y se subirá sola al volver internet.',
+          NinasProColors.warning700,
+        );
+      case EstadoGuardado.guardado:
+        _avisar(
+          '📸 Foto comprimida (${pesoLegible(jpeg.length)}) y vinculada a la clase'
+          '${aptitud.apta ? '.' : ' como respaldo interno.'}',
+          NinasProColors.success700,
+        );
+    }
     await _cargar();
   }
 
@@ -145,6 +184,7 @@ class _FotosClaseViewState extends State<FotosClaseView> {
         }
 
         final sinAutorizacion = _clase.alumnasPresentes.where((r) => !r.autorizaImagen).toList();
+        final total = _fotos.length + _sinSubir.length;
         return RefreshIndicator(
           onRefresh: _cargar,
           child: ListView(
@@ -160,18 +200,34 @@ class _FotosClaseViewState extends State<FotosClaseView> {
                   padding: EdgeInsets.all(24),
                   child: Center(child: CircularProgressIndicator()),
                 )
-              else if (_error != null)
-                Text(
-                  _error!,
-                  style: const TextStyle(color: NinasProColors.error700, fontWeight: FontWeight.w600),
-                )
-              else if (_fotos.isNotEmpty) ...[
-                Text(
-                  _fotos.length == 1 ? '1 foto de esta clase' : '${_fotos.length} fotos de esta clase',
-                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
-                ),
-                const SizedBox(height: 10),
-                for (final f in _fotos) ...[TarjetaFotoEvidencia(foto: f), const SizedBox(height: 10)],
+              else ...[
+                if (_error != null) ...[
+                  Text(
+                    _error!,
+                    style: const TextStyle(color: NinasProColors.error700, fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                if (_totalSinSubir > maximoFotosSinSubir) ...[
+                  Text(
+                    '⚠️ Tienes $_totalSinSubir fotos guardadas en este celular sin subir. '
+                    'Conéctate a internet antes de sacar más para no perderlas.',
+                    style: const TextStyle(color: NinasProColors.warning900, fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                if (total > 0) ...[
+                  Text(
+                    total == 1 ? '1 foto de esta clase' : '$total fotos de esta clase',
+                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 10),
+                  for (final f in _fotos) ...[TarjetaFotoEvidencia(foto: f), const SizedBox(height: 10)],
+                  for (final f in _sinSubir) ...[
+                    TarjetaFotoEvidencia(foto: f.comoEvidencia, sinSubir: f.jpeg),
+                    const SizedBox(height: 10),
+                  ],
+                ],
               ],
             ],
           ),
@@ -397,7 +453,10 @@ class _DialogoAptitudFotoState extends State<DialogoAptitudFoto> {
 class TarjetaFotoEvidencia extends StatelessWidget {
   final EvidenciaFoto foto;
 
-  const TarjetaFotoEvidencia({super.key, required this.foto});
+  /// Imagen de una foto guardada en el celular que aún no se sube (RF-9 E1)
+  final Uint8List? sinSubir;
+
+  const TarjetaFotoEvidencia({super.key, required this.foto, this.sinSubir});
 
   @override
   Widget build(BuildContext context) {
@@ -407,6 +466,7 @@ class TarjetaFotoEvidencia extends StatelessWidget {
         '${h.day.toString().padLeft(2, '0')}/${h.month.toString().padLeft(2, '0')} '
         '${h.hour.toString().padLeft(2, '0')}:${h.minute.toString().padLeft(2, '0')}';
     final url = foto.url;
+    final bytes = sinSubir;
 
     return Card(
       elevation: 0,
@@ -422,7 +482,9 @@ class TarjetaFotoEvidencia extends StatelessWidget {
           SizedBox(
             width: 92,
             height: 92,
-            child: url == null
+            child: bytes != null
+                ? Image.memory(bytes, fit: BoxFit.cover, errorBuilder: (_, _, _) => const Icon(Icons.image_outlined))
+                : url == null
                 ? const ColoredBox(color: NinasProColors.neutral100, child: Icon(Icons.image_outlined))
                 : Image.network(
                     url,
@@ -452,6 +514,27 @@ class TarjetaFotoEvidencia extends StatelessWidget {
                       ),
                     ),
                   ),
+                  if (bytes != null) ...[
+                    const SizedBox(height: 4),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: NinasProColors.warning100,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.cloud_off_rounded, size: 12, color: NinasProColors.warning900),
+                          SizedBox(width: 4),
+                          Text(
+                            'PENDIENTE DE SUBIR',
+                            style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: NinasProColors.warning900),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 6),
                   Text(
                     [

@@ -35,6 +35,9 @@ Future<void> main() async {
     return;
   }
 
+  // Las fotos comparten la cola sin conexión de la clase (RF-9 E1)
+  final claseRepository = SupabaseClaseRepository.enNavegador(Supabase.instance.client);
+
   runApp(NinasProApp(
     authService: SupabaseAuthService(
       Supabase.instance.client,
@@ -44,9 +47,9 @@ Future<void> main() async {
     accesosRepository: SupabaseAccesosRepository(Supabase.instance.client),
     catalogoRepository: SupabaseCatalogoRepository(Supabase.instance.client),
     alumnasRepository: SupabaseAlumnasRepository(Supabase.instance.client),
-    claseRepository: SupabaseClaseRepository.enNavegador(Supabase.instance.client),
+    claseRepository: claseRepository,
     justificativosRepository: SupabaseJustificativosRepository(Supabase.instance.client),
-    evidenciasRepository: SupabaseEvidenciasRepository(Supabase.instance.client),
+    evidenciasRepository: SupabaseEvidenciasRepository(Supabase.instance.client, cola: claseRepository.cola),
     voluntariadoRepository: SupabaseVoluntariadoRepository(Supabase.instance.client),
     rolesRepository: SupabaseRolesRepository(Supabase.instance.client),
     reportesRepository: SupabaseReportesRepository(Supabase.instance.client),

@@ -1,8 +1,13 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../data/offline/cola_sincronizacion.dart';
 import 'auditoria_archivos.dart';
-import 'justificativos_repository.dart' show Resultado, fechaCorta;
+import 'justificativos_repository.dart' show fechaCorta;
+
+export '../data/offline/cola_sincronizacion.dart' show EstadoGuardado, ResultadoGuardado;
 
 /// Foto de evidencia registrada en una clase (US-18, US-19)
 @immutable
@@ -87,6 +92,60 @@ class EvidenciaPendiente {
   }
 }
 
+/// Las fotos pasan por la cola sin conexión con una clave por foto, para que
+/// una no reemplace a otra (RF-9 E1)
+abstract final class OperacionesFoto {
+  static const tipo = 'foto_evidencia';
+
+  /// Después de la asistencia (0), la participación (1) y el podio (2): la
+  /// base exige que la clase ya tenga su pase de lista
+  static const prioridad = 3;
+
+  /// Prefijo de las fotos de una clase, o de todas sin [claseId]
+  static String prefijo([String? claseId]) => claseId == null ? 'foto:' : 'foto:$claseId:';
+}
+
+/// Foto guardada en el celular que todavía no llega a la nube
+@immutable
+class FotoPendiente {
+  final String clave;
+  final String claseId;
+  final Uint8List jpeg;
+  final bool apta;
+  final bool rostrosCensurados;
+  final DateTime guardadaEn;
+
+  const FotoPendiente({
+    required this.clave,
+    required this.claseId,
+    required this.jpeg,
+    required this.apta,
+    required this.rostrosCensurados,
+    required this.guardadaEn,
+  });
+
+  factory FotoPendiente.desde(OperacionPendiente op) => FotoPendiente(
+    clave: op.clave,
+    claseId: op.datos['clase_id'] as String,
+    jpeg: base64Decode(op.datos['jpeg'] as String),
+    apta: op.datos['apta'] == true,
+    rostrosCensurados: op.datos['rostros_censurados'] == true,
+    guardadaEn: op.guardadoEn.toLocal(),
+  );
+
+  /// Para mostrarla junto a las ya subidas
+  EvidenciaFoto get comoEvidencia => EvidenciaFoto(
+    id: clave,
+    claseId: claseId,
+    ruta: '',
+    tamanoBytes: jpeg.length,
+    apta: apta,
+    rostrosCensurados: rostrosCensurados,
+    consentimientoCompleto: false,
+    subidaEn: guardadaEn,
+  );
+}
+
 /// Evidencia fotográfica de las clases (US-18..US-20).
 ///
 /// La foto se comprime en el celular antes de llamar a [subir]. La base
@@ -96,13 +155,20 @@ abstract class EvidenciasRepository {
   /// Fotos de la clase, con su URL firmada
   Future<List<EvidenciaFoto>> fotos(String claseId);
 
-  /// Sube la foto ya comprimida (JPEG) y la vincula a la clase
-  Future<Resultado<EvidenciaFoto>> subir({
+  /// Sube la foto ya comprimida (JPEG) y la vincula a la clase. Sin conexión
+  /// queda guardada en el celular y se sube sola al volver internet (RF-9 E1).
+  Future<ResultadoGuardado> subir({
     required String claseId,
     required Uint8List jpeg,
     required bool apta,
     required bool rostrosCensurados,
   });
+
+  /// Fotos de la usuaria que siguen en el celular: las de [claseId] o, sin ella, todas
+  Future<List<FotoPendiente>> pendientesDeSubir([String? claseId]);
+
+  /// Cambia cuando la cola sube o guarda algo; null si las fotos no pasan por la cola
+  ValueListenable<int>? get cambiosPendientes;
 
   /// Clases de las sedes de la usuaria realizadas hace más de 48 horas sin foto
   Future<List<EvidenciaPendiente>> pendientes();
@@ -150,10 +216,32 @@ class SupabaseEvidenciasRepository implements EvidenciasRepository {
   /// Las URLs firmadas de las fotos duran 10 minutos
   static const _duracionUrl = 600;
 
+  /// Una foto de hasta 1,5 MB con mala señal tarda más que los 10 s de una lista
+  static const _tiempoMaximoFoto = Duration(seconds: 60);
+
+  static const _sinPermiso = 'No tienes permiso para subir fotos a esta clase.';
+
   final SupabaseClient _client;
   final DateTime Function() _ahora;
 
-  SupabaseEvidenciasRepository(this._client, {DateTime Function()? ahora}) : _ahora = ahora ?? DateTime.now;
+  /// Cola sin conexión de la clase; sin ella la foto se sube directo
+  final ColaSincronizacion? _cola;
+
+  SupabaseEvidenciasRepository(this._client, {DateTime Function()? ahora, ColaSincronizacion? cola})
+    : _ahora = ahora ?? DateTime.now,
+      _cola = cola {
+    cola?.registrarEnvio(OperacionesFoto.tipo, _enviarFoto, tiempoMaximo: _tiempoMaximoFoto);
+  }
+
+  @override
+  ValueListenable<int>? get cambiosPendientes => _cola?.cambiosPendientes;
+
+  @override
+  Future<List<FotoPendiente>> pendientesDeSubir([String? claseId]) async {
+    final cola = _cola;
+    if (cola == null) return const [];
+    return [for (final op in await cola.pendientesDe(OperacionesFoto.prefijo(claseId))) FotoPendiente.desde(op)];
+  }
 
   @override
   Future<List<EvidenciaFoto>> fotos(String claseId) async {
@@ -195,44 +283,102 @@ class SupabaseEvidenciasRepository implements EvidenciasRepository {
   }
 
   @override
-  Future<Resultado<EvidenciaFoto>> subir({
+  Future<ResultadoGuardado> subir({
     required String claseId,
     required Uint8List jpeg,
     required bool apta,
     required bool rostrosCensurados,
   }) async {
-    final ruta = '$claseId/${_ahora().millisecondsSinceEpoch}.jpg';
+    final ahora = _ahora();
+    final ruta = '$claseId/${ahora.millisecondsSinceEpoch}.jpg';
+    final cola = _cola;
+    if (cola == null) {
+      try {
+        await _subirFoto(claseId: claseId, ruta: ruta, jpeg: jpeg, apta: apta, rostrosCensurados: rostrosCensurados);
+        return const ResultadoGuardado(EstadoGuardado.guardado);
+      } on RechazoServidorException catch (e) {
+        return ResultadoGuardado(EstadoGuardado.rechazado, e.mensaje);
+      } catch (_) {
+        return const ResultadoGuardado(
+          EstadoGuardado.rechazado,
+          'No pudimos subir la foto. Revisa tu conexión e inténtalo nuevamente.',
+        );
+      }
+    }
+
+    final perfil = cola.perfilActual;
+    if (perfil == null) return const ResultadoGuardado(EstadoGuardado.rechazado, 'Tu sesión terminó. Vuelve a ingresar.');
+    // La ruta queda fija en la operación: un reintento sube al mismo lugar y no duplica la foto
+    return cola.guardar(
+      OperacionPendiente(
+        clave: '${OperacionesFoto.prefijo(claseId)}${ahora.millisecondsSinceEpoch}',
+        tipo: OperacionesFoto.tipo,
+        datos: {
+          'clase_id': claseId,
+          'ruta': ruta,
+          'jpeg': base64Encode(jpeg),
+          'apta': apta,
+          'rostros_censurados': rostrosCensurados,
+        },
+        guardadoEn: ahora.toUtc(),
+        perfilId: perfil,
+        prioridad: OperacionesFoto.prioridad,
+      ),
+    );
+  }
+
+  /// Sube una foto de la cola
+  Future<String?> _enviarFoto(OperacionPendiente op) async {
+    final d = op.datos;
+    await _subirFoto(
+      claseId: d['clase_id'] as String,
+      ruta: d['ruta'] as String,
+      jpeg: base64Decode(d['jpeg'] as String),
+      apta: d['apta'] == true,
+      rostrosCensurados: d['rostros_censurados'] == true,
+    );
+    return null;
+  }
+
+  /// Sube el archivo y lo registra. Lanza [RechazoServidorException] si la
+  /// nube no la acepta; un error de red se relanza para reintentarlo.
+  Future<void> _subirFoto({
+    required String claseId,
+    required String ruta,
+    required Uint8List jpeg,
+    required bool apta,
+    required bool rostrosCensurados,
+  }) async {
     try {
       await _client.storage
           .from(_bucket)
           .uploadBinary(ruta, jpeg, fileOptions: const FileOptions(contentType: 'image/jpeg'));
     } on StorageException catch (e) {
-      return Resultado.error(
-        e.statusCode == '403'
-            ? 'No tienes permiso para subir fotos a esta clase.'
-            : e.statusCode == '413'
-            ? 'La foto pesa demasiado para subirla.'
-            : 'No pudimos subir la foto. Revisa tu conexión e inténtalo nuevamente.',
-      );
+      // Ya estaba en el bucket: un intento anterior subió el archivo y se cortó antes de registrarlo
+      final yaSubida = e.statusCode == '409' || e.error == 'Duplicate';
+      if (!yaSubida) {
+        if (e.statusCode == '403') throw const RechazoServidorException(_sinPermiso);
+        if (e.statusCode == '413') throw const RechazoServidorException('La foto pesa demasiado para subirla.');
+        rethrow;
+      }
     }
     try {
-      final fila = await _client
-          .from('evidencias_fotograficas')
-          .insert({
-            'clase_id': claseId,
-            'archivo_url': ruta,
-            'apta_para_evidencia': apta,
-            'rostros_censurados': rostrosCensurados,
-          })
-          .select(MapeoEvidencias.columnas)
-          .single();
-      return Resultado.ok(MapeoEvidencias.foto(fila));
+      await _client.from('evidencias_fotograficas').insert({
+        'clase_id': claseId,
+        'archivo_url': ruta,
+        'apta_para_evidencia': apta,
+        'rostros_censurados': rostrosCensurados,
+      });
     } on PostgrestException catch (e) {
+      // Ya registrada: llegó en un intento anterior cuya respuesta se perdió
+      if (e.code == '23505') return;
+      // Sesión vencida: se reintenta cuando el cliente renueve el token
+      if (e.code == 'PGRST301' || e.code == 'PGRST303') rethrow;
       // La foto no quedó registrada: se borra para no dejarla huérfana
       await _client.storage.from(_bucket).remove([ruta]).catchError((_) => <FileObject>[]);
-      return Resultado.error(switch (e.code) {
+      throw RechazoServidorException(switch (e.code) {
         '22023' || 'P0001' => e.message,
-        '42501' => 'No tienes permiso para subir fotos a esta clase.',
+        '42501' => _sinPermiso,
         _ => 'No pudimos registrar la foto. Inténtalo nuevamente.',
       });
     }

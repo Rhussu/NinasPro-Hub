@@ -7,12 +7,14 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:image/image.dart' as img;
 import 'package:ninas_pro_hub/config/ninaspro_theme.dart';
+import 'package:ninas_pro_hub/data/offline/cola_sincronizacion.dart';
 import 'package:ninas_pro_hub/repositories/clase_repository.dart';
 import 'package:ninas_pro_hub/repositories/alumnas_repository.dart' show ArchivoAdjunto;
 import 'package:ninas_pro_hub/repositories/evidencias_repository.dart';
 import 'package:ninas_pro_hub/repositories/justificativos_repository.dart';
 import 'package:ninas_pro_hub/screens/tutora/clase_sesion_controller.dart';
 import 'package:ninas_pro_hub/services/compresion_imagen.dart';
+import 'package:sembast/sembast_memory.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'fakes/fake_clase_repository.dart';
@@ -315,8 +317,7 @@ void main() {
         'apta_para_evidencia': true,
         'rostros_censurados': true,
       });
-      expect(r.valor!.pesoEtiqueta, '812 KB');
-      expect(r.valor!.subidaPor, 'Daniela Valenzuela');
+      expect(r.guardado, isTrue);
     });
 
     test('si la base rechaza la foto, se borra del bucket y se informa el motivo', () async {
@@ -333,7 +334,8 @@ void main() {
         ahora: () => ahora,
       );
       final r = await repo.subir(claseId: 'clase-4', jpeg: Uint8List(10), apta: true, rostrosCensurados: false);
-      expect(r.error, startsWith('Para marcarla apta'));
+      expect(r.rechazado, isTrue);
+      expect(r.mensaje, startsWith('Para marcarla apta'));
       expect(pedidos.last.method, 'DELETE');
     });
 
@@ -352,7 +354,7 @@ void main() {
         ),
       );
       final r = await repo.subir(claseId: 'clase-4', jpeg: Uint8List(10), apta: false, rostrosCensurados: false);
-      expect(r.error, 'No tienes permiso para subir fotos a esta clase.');
+      expect(r.mensaje, 'No tienes permiso para subir fotos a esta clase.');
     });
 
     test('las fotos de la clase se auditan antes de pedir su URL firmada', () async {
@@ -444,6 +446,99 @@ void main() {
       expect(p.claseEtiqueta, 'Clase #2 · 07/11/2026');
       expect(p.demora, 'Hace 2 días');
       expect(pedidos.single.url.path, '/rest/v1/evidencias_pendientes');
+    });
+
+    group('fotos sin conexión (RF-9 E1)', () {
+      late ColaSincronizacion cola;
+      var sinRed = false;
+      var bases = 0;
+
+      SupabaseEvidenciasRepository conCola(http.Response Function(http.Request r) responder) {
+        sinRed = false;
+        final client = cliente((r) {
+          if (sinRed) throw http.ClientException('Sin conexión');
+          return responder(r);
+        });
+        cola = ColaSincronizacion(
+          base: databaseFactoryMemory.openDatabase('fotos_test_${bases++}'),
+          enviar: (_) async => null,
+          perfilActual: () => 'perfil-daniela',
+        );
+        return SupabaseEvidenciasRepository(client, ahora: () => ahora, cola: cola);
+      }
+
+      tearDown(() => cola.cerrar());
+
+      test('sin red la foto queda en el celular y se sube sola al volver, en la misma ruta', () async {
+        final repo = conCola((r) => r.url.path.startsWith('/storage') ? ok({'Key': 'evidencias/x'}) : ok([]));
+        sinRed = true;
+        final r = await repo.subir(
+          claseId: 'clase-4',
+          jpeg: Uint8List.fromList([1, 2, 3]),
+          apta: false,
+          rostrosCensurados: false,
+        );
+        expect(r.pendiente, isTrue);
+        final guardada = (await repo.pendientesDeSubir('clase-4')).single;
+        expect(guardada.jpeg, [1, 2, 3]);
+        expect(guardada.comoEvidencia.pesoEtiqueta, '0 KB');
+        expect(await repo.pendientesDeSubir('clase-9'), isEmpty);
+        expect(repo.cambiosPendientes!.value, 1);
+
+        sinRed = false;
+        pedidos.clear();
+        await cola.sincronizar();
+        expect(pedidos.first.url.path, '/storage/v1/object/evidencias/clase-4/1731700000000.jpg');
+        expect(pedidos.last.url.path, '/rest/v1/evidencias_fotograficas');
+        expect(jsonDecode(pedidos.last.body), {
+          'clase_id': 'clase-4',
+          'archivo_url': 'clase-4/1731700000000.jpg',
+          'apta_para_evidencia': false,
+          'rostros_censurados': false,
+        });
+        expect(await repo.pendientesDeSubir(), isEmpty);
+        expect(repo.cambiosPendientes!.value, 0);
+      });
+
+      test('si el archivo ya llegó en un intento anterior (409 del bucket), solo se registra', () async {
+        final repo = conCola(
+          (r) => r.url.path.startsWith('/storage')
+              ? http.Response(
+                  jsonEncode({'statusCode': '409', 'error': 'Duplicate', 'message': 'The resource already exists'}),
+                  400,
+                  headers: json,
+                )
+              : ok([]),
+        );
+        final r = await repo.subir(claseId: 'clase-4', jpeg: Uint8List(10), apta: false, rostrosCensurados: false);
+        expect(r.guardado, isTrue);
+        expect(pedidos.last.url.path, '/rest/v1/evidencias_fotograficas');
+      });
+
+      test('si la foto ya estaba registrada (23505), se da por subida sin borrar el archivo', () async {
+        final repo = conCola(
+          (r) => r.url.path.startsWith('/storage')
+              ? ok({'Key': 'evidencias/x'})
+              : error(409, '23505', 'duplicate key value violates unique constraint "evidencias_archivo_unico"'),
+        );
+        final r = await repo.subir(claseId: 'clase-4', jpeg: Uint8List(10), apta: false, rostrosCensurados: false);
+        expect(r.guardado, isTrue);
+        expect(pedidos.where((p) => p.method == 'DELETE'), isEmpty);
+        expect(await repo.pendientesDeSubir(), isEmpty);
+      });
+
+      test('un rechazo de la base no se reintenta: se informa y se borra el archivo', () async {
+        final repo = conCola(
+          (r) => r.url.path.startsWith('/storage')
+              ? ok(r.method == 'DELETE' ? [] : {'Key': 'evidencias/x'})
+              : error(400, '22023', 'La clase todavía no tiene pase de lista.'),
+        );
+        final r = await repo.subir(claseId: 'clase-4', jpeg: Uint8List(10), apta: false, rostrosCensurados: false);
+        expect(r.rechazado, isTrue);
+        expect(r.mensaje, 'La clase todavía no tiene pase de lista.');
+        expect(pedidos.last.method, 'DELETE');
+        expect(await repo.pendientesDeSubir(), isEmpty);
+      });
     });
 
     test('el peso se muestra en KB o MB', () {
