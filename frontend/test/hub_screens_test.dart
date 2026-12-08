@@ -14,6 +14,7 @@ import 'package:ninas_pro_hub/services/compresion_imagen.dart' as compresion;
 import 'package:ninas_pro_hub/services/selector_archivos.dart' as selector;
 import 'package:ninas_pro_hub/models/sesion_usuario.dart';
 import 'package:ninas_pro_hub/repositories/clase_repository.dart';
+import 'package:ninas_pro_hub/screens/ajustes/accesos_rol.dart';
 import 'package:ninas_pro_hub/screens/alumna/portal_alumna_screen.dart';
 import 'package:ninas_pro_hub/screens/directorio/ajustes_directiva_screen.dart';
 import 'package:ninas_pro_hub/screens/gestion/ajustes_gestion_screen.dart';
@@ -35,6 +36,7 @@ import 'fakes/fake_portal_repository.dart';
 import 'fakes/fake_reportes_repository.dart';
 import 'fakes/fake_roles_repository.dart';
 import 'fakes/fake_voluntariado_repository.dart';
+import 'menu_acciones_helpers.dart';
 
 void main() {
   group('Pantallas y widgets', () {
@@ -127,8 +129,9 @@ void main() {
         ..asignar('clase-4', 'perfil-daniela', ['rol-presentar', 'rol-kahoot'], cumplidos: {'rol-kahoot'})
         ..asignar('clase-4', 'perfil-camila', ['rol-recepcion'])
         ..asignar('clase-3', 'perfil-daniela', ['rol-foto'], cumplidos: {'rol-foto'});
+      final menu = RegistroAccesos();
       await tester.pumpWidget(createTestApp(
-        TutoraMobileScreen(clase: clase, sesion: SesionesDemo.tutora, roles: roles),
+        TutoraMobileScreen(clase: clase, sesion: SesionesDemo.tutora, roles: roles, accesos: menu),
       ));
       await tester.pumpAndSettle();
 
@@ -173,14 +176,17 @@ void main() {
       // Sin funciones exclusivas de Gestión
       expect(find.text('Justificativos pendientes'), findsNothing);
       expect(find.text('Alertas de deserción'), findsNothing);
-      await tester.tap(find.byTooltip('Acciones rápidas'));
-      await tester.pumpAndSettle();
-      expect(find.byTooltip('Ingresar justificativo'), findsNothing);
-      expect(find.byTooltip('Asignar roles a tutoras'), findsNothing);
-      expect(find.byTooltip('Asistencia de tutoras'), findsNothing);
-      expect(find.byType(FloatingActionButton), findsNWidgets(5)); // rayito + 4 acciones
-      await tester.tap(find.byTooltip('Cerrar acciones rápidas'));
-      await tester.pumpAndSettle();
+      // Su menú ☰ (sin el ⚡): la clase de hoy, su curso y su trabajo, sin acciones de Gestión
+      expect(find.byType(FloatingActionButton), findsNothing);
+      expect(menu.secciones.map((s) => s.titulo), ['La clase de hoy', 'Mi curso', 'Mi trabajo como tutora']);
+      final acciones = accionesDelMenu(menu);
+      expect(acciones, containsAll(['Pasar lista', 'Ejercicios', 'Fotos', 'Podio Kahoot', 'Mi asistencia', 'Roles de la clase']));
+      // (Asistencia de tutoras sí aparece: Daniela estuvo designada en una clase y puede corregirla)
+      for (final ajena in ['Ingresar justificativo', 'Justificativos', 'Alertas de deserción', 'Exportar reportes']) {
+        expect(acciones, isNot(contains(ajena)), reason: 'la tutora no tiene $ajena');
+      }
+      // La clase de hoy aún no tiene su pase de lista: el menú lo cuenta como pendiente
+      expect(menu.pendientes, 1);
 
       // Mi asistencia: Daniela asistió a las 3 clases realizadas
       final tarjetaMiAsistencia = find.ancestor(of: find.text('Mi asistencia'), matching: find.byType(Card));
@@ -196,23 +202,20 @@ void main() {
       await tester.pumpAndSettle();
     });
 
-    testWidgets('TutoraMobileScreen speed dial: asistencia P/A, Kahoot, ejercicios y fotos (US-13, US-18, US-28, US-29)', (WidgetTester tester) async {
+    testWidgets('TutoraMobileScreen menú ☰: asistencia P/A, Kahoot, ejercicios y fotos (US-13, US-18, US-28, US-29)', (WidgetTester tester) async {
       tester.view.physicalSize = const Size(420, 1800);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
+      final menu = RegistroAccesos();
       await tester.pumpWidget(createTestApp(
-        TutoraMobileScreen(clase: clase, sesion: SesionesDemo.tutora, evidencias: evidencias),
+        TutoraMobileScreen(clase: clase, sesion: SesionesDemo.tutora, evidencias: evidencias, accesos: menu),
       ));
       await tester.pumpAndSettle();
 
-      Future<void> abrirAccion(String tooltip) async {
-        await tester.tap(find.byTooltip('Acciones rápidas'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.byTooltip(tooltip));
-        await tester.pumpAndSettle();
-      }
+      // Cada acción se abre desde el menú ☰ (antes, el ⚡)
+      Future<void> abrirAccion(String titulo) => abrirDelMenu(tester, menu, titulo);
 
       // Antes del pase de lista no hay foto (US-18: se vincula a la clase realizada)
       await abrirAccion('Fotos');
@@ -221,12 +224,12 @@ void main() {
       await tester.pumpAndSettle();
 
       // Antes del pase de lista no hay podio ni ejercicios
-      await abrirAccion('Registrar Kahoot');
+      await abrirAccion('Podio Kahoot');
       expect(find.textContaining('Guarda primero el pase de lista: el podio Kahoot'), findsOneWidget);
       await tester.pumpAndSettle(const Duration(seconds: 5));
 
       // Asistencia: todas parten presentes; alternar P ↔ A y guardar (US-13)
-      await abrirAccion('Asistencia');
+      await abrirAccion('Pasar lista');
       expect(find.text('Guardar Asistencia de la Clase'), findsOneWidget);
       expect(find.text('4 Presentes'), findsOneWidget);
       await tester.tap(find.text('Presente').first);
@@ -241,7 +244,7 @@ void main() {
       expect(find.text('3/4'), findsOneWidget);
 
       // Podio Kahoot con las presentes (US-29)
-      await abrirAccion('Registrar Kahoot');
+      await abrirAccion('Podio Kahoot');
       expect(find.text('Registrar Podio Kahoot (US-29)'), findsOneWidget);
       await tester.tap(find.text('Guardar Podio de la Sesión'));
       await tester.pumpAndSettle();
@@ -350,21 +353,18 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
+      final menu = RegistroAccesos();
       await tester.pumpWidget(createTestApp(
-        TutoraMobileScreen(clase: clase, sesion: SesionesDemo.tutora),
+        TutoraMobileScreen(clase: clase, sesion: SesionesDemo.tutora, accesos: menu),
       ));
       await tester.pumpAndSettle();
 
-      Future<void> abrirAccion(String tooltip) async {
-        await tester.tap(find.byTooltip('Acciones rápidas'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.byTooltip(tooltip));
-        await tester.pumpAndSettle();
-      }
+      // Cada acción se abre desde el menú ☰ (antes, el ⚡)
+      Future<void> abrirAccion(String titulo) => abrirDelMenu(tester, menu, titulo);
 
       // Alterna el estado de cada alumna nombrada y guarda
       Future<void> pasarLista(List<String> alternar) async {
-        await abrirAccion('Asistencia');
+        await abrirAccion('Pasar lista');
         for (final nombre in alternar) {
           final tarjeta = find.ancestor(of: find.text(nombre), matching: find.byType(TarjetaAsistencia));
           await tester.tap(find.descendant(of: tarjeta, matching: find.byType(InkWell)));
@@ -378,7 +378,7 @@ void main() {
 
       // Dos presentes (Catalina y Antonia): se elige el 1° y el 2° lugar
       await pasarLista(['Valentina Soto Morales', 'Josefa Muñoz Vera']);
-      await abrirAccion('Registrar Kahoot');
+      await abrirAccion('Podio Kahoot');
       expect(find.text('Asigna las 2 alumnas ganadoras del desafío de hoy. Se actualizará su historial.'), findsOneWidget);
       expect(find.text('🥈 2° Lugar (Medalla de Plata):'), findsOneWidget);
       expect(find.text('🥉 3° Lugar (Medalla de Bronce):'), findsNothing);
@@ -389,7 +389,7 @@ void main() {
 
       // Una sola presente (Antonia): queda primera
       await pasarLista(['Catalina Rojas Díaz']);
-      await abrirAccion('Registrar Kahoot');
+      await abrirAccion('Podio Kahoot');
       expect(find.textContaining('Hoy hay una sola alumna presente: queda en el 1° lugar.'), findsOneWidget);
       expect(find.text('🥈 2° Lugar (Medalla de Plata):'), findsNothing);
       await tester.tap(find.text('Guardar Podio de la Sesión'));
@@ -662,6 +662,7 @@ void main() {
       ));
       final roles = FakeRolesRepository(perfilId: 'perfil-camila')
         ..asignar('clase-4', 'perfil-camila', ['rol-foto']);
+      final menu = RegistroAccesos();
       await tester.pumpWidget(createTestApp(
         GestionMobileScreen(
           clase: clase,
@@ -670,6 +671,7 @@ void main() {
           evidencias: evidencias,
           roles: roles,
           alertas: alertas,
+          accesos: menu,
         ),
       ));
       await tester.pumpAndSettle();
@@ -702,6 +704,12 @@ void main() {
       expect(find.text('Recursos del Curso'), findsOneWidget);
       expect(find.text('Google Classroom'), findsOneWidget);
       expect(find.text('Juez Virtual'), findsOneWidget);
+
+      // Las acciones (antes en el ⚡ y en Ajustes) están en el menú ☰, por familia,
+      // y cuentan lo pendiente: el pase de lista de hoy, el justificativo, la alerta y la foto
+      expect(find.byType(FloatingActionButton), findsNothing);
+      expect(menu.secciones.map((s) => s.titulo), ['La clase de hoy', 'Alumnas', 'Equipo de tutoras', 'Sede y reportes']);
+      expect(menu.pendientes, 4);
 
       // Evidencias pendientes tras 48 horas, con quien toma la foto (US-20): la
       // tarjeta muestra la clase y no cuánto tiempo lleva sin foto
@@ -764,7 +772,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('herramienta de acompañamiento'), findsNothing);
       expect(find.text('+56 9 7654 3210'), findsOneWidget);
-      // Al centro de la pantalla, lejos del botón de acciones rápidas
+      // Al centro de la pantalla
       await Scrollable.ensureVisible(tester.element(find.text('Registrar contacto')), alignment: 0.5);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Registrar contacto'));
@@ -791,7 +799,7 @@ void main() {
       expect(find.text('CONTACTADA'), findsOneWidget);
     });
 
-    testWidgets('GestionMobileScreen speed dial opens tutor and class screens (US-13, US-15, US-29, US-33, US-43)', (WidgetTester tester) async {
+    testWidgets('GestionMobileScreen menú ☰ opens tutor and class screens (US-13, US-15, US-29, US-33, US-43)', (WidgetTester tester) async {
       tester.view.physicalSize = const Size(420, 1800);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -800,6 +808,7 @@ void main() {
       clase.perfilId = 'perfil-camila';
       final roles = FakeRolesRepository(perfilId: 'perfil-camila')
         ..asignar('clase-4', 'perfil-daniela', ['rol-presentar'], cumplidos: {'rol-presentar'});
+      final menu = RegistroAccesos();
       await tester.pumpWidget(createTestApp(
         GestionMobileScreen(
           clase: clase,
@@ -808,19 +817,16 @@ void main() {
           evidencias: evidencias,
           roles: roles,
           alertas: alertas,
+          accesos: menu,
         ),
       ));
       await tester.pumpAndSettle();
 
-      Future<void> abrirAccion(String tooltip) async {
-        await tester.tap(find.byTooltip('Acciones rápidas'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.byTooltip(tooltip));
-        await tester.pumpAndSettle();
-      }
+      // Cada acción se abre desde el menú ☰ (antes, el ⚡)
+      Future<void> abrirAccion(String titulo) => abrirDelMenu(tester, menu, titulo);
 
       // Roles de la próxima clase: varios por tutora, sin perder lo cumplido (US-43)
-      await abrirAccion('Asignar roles a tutoras');
+      await abrirAccion('Roles de la clase');
       expect(find.text('Roles de Tutoras'), findsOneWidget);
       expect(find.textContaining('Clase 4 · '), findsOneWidget);
       expect(find.text('Próxima clase'), findsOneWidget);
@@ -849,6 +855,8 @@ void main() {
       expect(find.textContaining('0 de 3 tutoras con rol'), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();
+      // El aviso de los roles guardados taparía el botón de guardar de la vista siguiente
+      await cerrarAvisos(tester);
 
       // Asistencia de tutoras: el equipo parte presente y se guarda (US-33)
       await abrirAccion('Asistencia de tutoras');
@@ -882,9 +890,11 @@ void main() {
       expect(find.text('3 Presentes'), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();
+      // El aviso de la corrección taparía los botones de abajo de la vista siguiente
+      await cerrarAvisos(tester);
 
       // Asistencia de alumnas compartida con Tutora (US-13) con historial y corrección (US-15)
-      await abrirAccion('Asistencia');
+      await abrirAccion('Pasar lista');
       expect(find.text('Guardar Asistencia de la Clase'), findsOneWidget);
       await tester.tap(find.byTooltip('Semana anterior'));
       await tester.pumpAndSettle();
@@ -906,8 +916,11 @@ void main() {
       await tester.pageBack();
       await tester.pumpAndSettle();
 
+      // El aviso de la corrección de alumnas dejaría en cola el aviso del podio
+      await cerrarAvisos(tester);
+
       // Podio Kahoot (US-29): sin pase de lista de hoy aún no se registra
-      await abrirAccion('Registrar Kahoot');
+      await abrirAccion('Podio Kahoot');
       expect(find.textContaining('Guarda primero el pase de lista: el podio Kahoot'), findsOneWidget);
       await tester.pumpAndSettle(const Duration(seconds: 5));
 
@@ -940,7 +953,7 @@ void main() {
       expect(justificativos.lista.single.archivoAdjunto, endsWith('.jpg'));
       await cerrarAvisos(tester);
 
-      await abrirAccion('Asistencia');
+      await abrirAccion('Pasar lista');
       final valentina = find.ancestor(of: find.text('Valentina Soto Morales'), matching: find.byType(TarjetaAsistencia));
       expect(tester.widget<TarjetaAsistencia>(valentina).estado, EstadoAsistencia.justificada);
       expect(find.text('Justificativo aprobado'), findsOneWidget);

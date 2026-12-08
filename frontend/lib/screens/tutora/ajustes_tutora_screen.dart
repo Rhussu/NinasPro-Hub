@@ -9,8 +9,9 @@ import '../ajustes/ajustes_screen.dart';
 
 String _fecha(DateTime f) => '${f.day.toString().padLeft(2, '0')}/${f.month.toString().padLeft(2, '0')}/${f.year}';
 
-/// Ajustes de la Tutora: todo lo que puede ver o hacer ([accesos], lo registra su
-/// pantalla principal), su perfil, sus sedes y cursos, y su ficha del voluntariado.
+/// Ajustes de la Tutora: su perfil, sus sedes y cursos, y su ficha del voluntariado.
+/// Sus acciones están en el menú ☰ de la barra superior; [accesos] queda para
+/// quien quiera listarlas aquí (hoy nadie las pasa).
 /// La estructura común (apariencia, cerrar sesión) la aporta [AjustesScreen].
 /// El Equipo de Gestión reutiliza esta pantalla con otra etiqueta de rol.
 class AjustesTutoraScreen extends StatefulWidget {

@@ -20,6 +20,7 @@ import '../../widgets/db_health_checker.dart';
 import '../../widgets/ninaspro_sync_indicator.dart';
 import '../../widgets/ninaspro_vista_centrada.dart';
 import 'ajustes/accesos_rol.dart';
+import 'ajustes/menu_acciones.dart';
 import 'alumna/ajustes_alumna_screen.dart';
 import 'alumna/portal_alumna_screen.dart';
 import 'directorio/ajustes_directiva_screen.dart';
@@ -40,9 +41,11 @@ import 'tutora/tutora_mobile_screen.dart';
 /// Gestión, Tutora y Alumna son vistas responsivas pensadas primero para el
 /// celular; en pantallas anchas se centran con un ancho máximo legible.
 ///
-/// La pantalla principal de cada rol es un resumen con accesos rápidos; sus
-/// Ajustes llegan a todo lo del rol con las mismas vistas, mediante un
-/// [RegistroAccesos] que la pantalla principal llena.
+/// La pantalla principal de cada rol es un resumen. En Gestión y Tutora, todas
+/// las acciones están en el menú ☰ de acciones (las mismas vistas, mediante un
+/// [RegistroAccesos] que la pantalla principal llena) y Ajustes queda para el
+/// perfil, la apariencia y la cuenta. La Alumna y la Directiva siguen llegando a
+/// todo desde Ajustes.
 class HubShellScreen extends StatefulWidget {
   final SesionUsuario sesion;
   final HealthService? healthService;
@@ -200,9 +203,15 @@ class _HubShellScreenState extends State<HubShellScreen> {
       );
     }
 
+    // Gestión y Tutora operan desde el celular: sus acciones están en el menú ☰
+    final conMenu = _rol == RolUsuario.equipoGestion || _rol == RolUsuario.tutora;
+
     return Scaffold(
+      drawer: conMenu ? MenuAcciones(registro: _accesos) : null,
       appBar: AppBar(
-        titleSpacing: 12,
+        leading: conMenu ? BotonMenuAcciones(registro: _accesos) : null,
+        automaticallyImplyLeading: conMenu,
+        titleSpacing: conMenu ? 0 : 12,
         title: const FittedBox(
           fit: BoxFit.scaleDown,
           child: Text('NiñasPro Hub', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, letterSpacing: -0.4)),
@@ -281,13 +290,13 @@ class _HubShellScreenState extends State<HubShellScreen> {
           alertasRepository: widget.alertasRepository,
           accesos: _accesos,
         ),
+      // Gestión y Tutora: sus acciones están en el menú ☰; Ajustes queda para el perfil, la apariencia y la cuenta
       RolUsuario.equipoGestion => AjustesGestionScreen(
           sesion: widget.sesion,
           voluntariado: widget.voluntariadoRepository,
           clase: widget.claseRepository,
           themeNotifier: widget.themeNotifier,
           onCerrarSesion: widget.onCerrarSesion,
-          accesos: _accesos,
         ),
       RolUsuario.tutora => AjustesTutoraScreen(
           sesion: widget.sesion,
@@ -295,7 +304,6 @@ class _HubShellScreenState extends State<HubShellScreen> {
           clase: widget.claseRepository,
           themeNotifier: widget.themeNotifier,
           onCerrarSesion: widget.onCerrarSesion,
-          accesos: _accesos,
         ),
       RolUsuario.alumna => switch (widget.portalRepository) {
           final portal? => AjustesAlumnaScreen(

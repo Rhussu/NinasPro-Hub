@@ -7,8 +7,8 @@ import 'clase_sesion_controller.dart';
 import 'clase_sesion_views.dart';
 import 'inicio_tutora_widgets.dart';
 
-/// Entradas de Ajustes que comparten Tutora y Gestión (todas las de Gestión
-/// también son tutoras): la clase de hoy y los recursos del curso.
+/// Acciones del menú ☰ que comparten Tutora y Gestión (todas las
+/// de Gestión también son tutoras): la clase de hoy y los recursos del curso.
 
 /// Pide el curso en un diálogo; null si se cancela
 Future<String?> elegirCursoClase(BuildContext context, List<Curso> cursos, String? cursoId) {
@@ -33,7 +33,7 @@ Future<String?> elegirCursoClase(BuildContext context, List<Curso> cursos, Strin
   );
 }
 
-/// La clase de hoy: el curso (si opera más de uno) y las mismas acciones del Speed Dial
+/// La clase de hoy: el curso (si opera más de uno), el pase de lista, ejercicios, fotos y Kahoot
 List<AccesoRol> accesosClaseDeHoy(
   BuildContext context,
   ClaseSesionController clase, {
@@ -57,11 +57,13 @@ List<AccesoRol> accesosClaseDeHoy(
       ),
     AccesoRol(
       icono: Icons.fact_check_rounded,
-      titulo: 'Asistencia',
+      titulo: 'Pasar lista',
       subtitulo: sesion == null
           ? 'Pase de lista, historial y correcciones'
           : 'Clase ${sesion.numeroSesion}: pase de lista, historial, correcciones y justificativos',
       abrir: abrirAsistencia,
+      // La clase que ya llegó y aún no tiene su pase de lista
+      pendientes: clase.puedeRegistrar && !clase.tienePaseLista ? 1 : 0,
     ),
     AccesoRol(
       icono: Icons.code_rounded,

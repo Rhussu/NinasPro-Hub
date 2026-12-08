@@ -39,10 +39,11 @@ Future<void> _salir(WidgetTester tester) async {
   await _esperar(tester, find.text('Te damos la bienvenida'));
 }
 
-Future<void> _abrirAccion(WidgetTester tester, String tooltip) async {
-  await tester.tap(find.byTooltip('Acciones rápidas'));
+// Abre una acción desde el menú ☰ de la barra superior
+Future<void> _abrirAccion(WidgetTester tester, String titulo) async {
+  await tester.tap(find.byTooltip('Menú de acciones'));
   await tester.pump(const Duration(milliseconds: 600));
-  await tester.tap(find.byTooltip(tooltip));
+  await tester.tap(find.descendant(of: find.byKey(const ValueKey('menu-acciones')), matching: find.text(titulo)));
   await tester.pump(const Duration(milliseconds: 600));
 }
 
@@ -59,7 +60,7 @@ void main() {
     await _esperar(tester, find.textContaining('¡Hola, Daniela!'));
     tiempos['login_tutora_ms'] = tarea.elapsedMilliseconds;
 
-    await _abrirAccion(tester, 'Asistencia');
+    await _abrirAccion(tester, 'Pasar lista');
     await _esperar(tester, find.text('Guardar Asistencia de la Clase'));
     tiempos['abrir_lista_ms'] = tarea.elapsedMilliseconds - tiempos['login_tutora_ms']!;
 

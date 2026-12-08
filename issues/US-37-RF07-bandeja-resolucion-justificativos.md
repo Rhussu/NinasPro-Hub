@@ -40,3 +40,4 @@ assignees: ""
 ### 📝 Ajustes del MVP
 - La **Directiva puede hacer todo** lo de Gestión en cualquier sede, como entrada secundaria en *Ajustes → Gestión en todas las sedes* (decidido el 2026-11-16).
 - La pantalla principal de cada rol es un resumen con accesos rápidos (tarjetas y Speed Dial); **Ajustes** llega a todo lo que el rol puede ver o hacer, con las mismas vistas (decidido el 2026-11-16, PR 8).
+- El Speed Dial y las acciones de Ajustes pasaron al **menú ☰ de acciones por familia** (*Ingresar justificativo* y la bandeja, en *Alumnas*); Ajustes queda para el perfil, la apariencia y la cuenta, y el inicio no cambia (feedback de usuarias del 2026-12-07, FB-01 a FB-08).
