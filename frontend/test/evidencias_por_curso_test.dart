@@ -102,11 +102,6 @@ void main() {
       expect(find.text('Clase #6 · 28/11/2026'), findsOneWidget);
       expect(find.textContaining('Recordar a'), findsNothing);
     });
-
-    testWidgets('Una clase de otro curso que el elegido muestra su curso y su sede', (tester) async {
-      await tester.pumpWidget(app(TarjetaEvidenciaPendiente(evidencia: pendiente(), conCurso: true)));
-      expect(find.text('Programación Competitiva Básica (Python) · Sede Beauchef'), findsOneWidget);
-    });
   });
 
   group('Bandeja de justificativos del curso elegido', () {
@@ -135,7 +130,7 @@ void main() {
   });
 
   group('Alertas de deserción del curso elegido (RF-16)', () {
-    testWidgets('La tarjeta no repite el curso ni la sede, salvo con conCurso', (tester) async {
+    testWidgets('La tarjeta no repite el curso ni la sede, salvo si la lista mezcla sedes', (tester) async {
       await tester.pumpWidget(app(TarjetaAlertaDesercion(alerta: FakeAlertasRepository.alertaDemo())));
       expect(find.text('Florencia Muñoz Tapia'), findsOneWidget);
       expect(find.text('PCB · Sede Beauchef'), findsNothing);
@@ -154,7 +149,6 @@ void main() {
       await tester.pumpWidget(app(AlertasDesercionView(
         repository: repo,
         delCurso: (id) => id == 'pcb-beauchef',
-        esDeOtroCurso: (id) => id != 'pcb-beauchef',
       )));
       await tester.pumpAndSettle();
       expect(find.text('Florencia Muñoz Tapia'), findsOneWidget);

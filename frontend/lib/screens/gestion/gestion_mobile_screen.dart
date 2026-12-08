@@ -220,7 +220,6 @@ class _GestionMobileScreenState extends State<GestionMobileScreen> {
         repository: repo,
         alCambiar: _refrescarAlertas,
         delCurso: _delCurso,
-        esDeOtroCurso: _deOtroCurso,
       ),
     );
     await _refrescarAlertas();
@@ -274,17 +273,10 @@ class _GestionMobileScreenState extends State<GestionMobileScreen> {
   List<AlertaDesercionDetalle> get _alertasActivas =>
       _alertas.where((a) => !a.atendida && _delCurso(a.instanciaId)).toList();
 
-  /// Lo de abajo del inicio sigue al curso elegido arriba. Lo de un curso que no
-  /// está en el selector (por ejemplo, uno ya terminado) se muestra igual, para
-  /// no esconder pendientes.
-  bool _delCurso(String? instanciaId) {
-    final curso = _clase.curso;
-    if (curso == null || instanciaId == null || instanciaId == curso.id) return true;
-    return !_clase.cursos.any((c) => c.id == instanciaId);
-  }
-
-  /// La tarjeta muestra su curso y sede solo si no es el elegido arriba
-  bool _deOtroCurso(String? instanciaId) => instanciaId != null && instanciaId != _clase.curso?.id;
+  /// Lo de abajo del inicio es solo del curso elegido arriba. Los cursos que no
+  /// están en el selector (terminados hace más de 30 días o desactivados) no se
+  /// muestran: sus pendientes ya no se gestionan desde el inicio.
+  bool _delCurso(String? instanciaId) => instanciaId == null || instanciaId == _clase.curso?.id;
 
   List<EvidenciaPendiente> get _evidenciasDelCurso =>
       _evidenciasPendientes.where((e) => _delCurso(e.instanciaId)).toList();
@@ -399,7 +391,7 @@ class _GestionMobileScreenState extends State<GestionMobileScreen> {
     if (!mounted) return;
     await _abrirPantallaClase(
       'Evidencias pendientes (> 48 h)',
-      EvidenciasPendientesView(pendientes: _evidenciasDelCurso, esDeOtroCurso: (e) => _deOtroCurso(e.instanciaId)),
+      EvidenciasPendientesView(pendientes: _evidenciasDelCurso),
     );
   }
 
@@ -765,7 +757,7 @@ class _GestionMobileScreenState extends State<GestionMobileScreen> {
         else
           ..._evidenciasDelCurso.map((e) => Padding(
                 padding: const EdgeInsets.only(bottom: 10),
-                child: TarjetaEvidenciaPendiente(evidencia: e, conCurso: _deOtroCurso(e.instanciaId)),
+                child: TarjetaEvidenciaPendiente(evidencia: e),
               )),
         const SizedBox(height: 20),
 
@@ -823,7 +815,6 @@ class _GestionMobileScreenState extends State<GestionMobileScreen> {
                   child: TarjetaAlertaDesercion(
                     alerta: a,
                     onRegistrarContacto: () => _registrarContacto(a),
-                    conCurso: _deOtroCurso(a.instanciaId),
                   ),
                 )),
           ],
