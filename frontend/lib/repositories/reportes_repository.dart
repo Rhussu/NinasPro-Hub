@@ -303,6 +303,8 @@ enum TipoEventoAuditoria {
   modificacion('modificacion', 'Modificación'),
   exportacion('exportacion', 'Exportación'),
   descargaArchivo('descarga_archivo', 'Acceso a archivo'),
+  // Apertura de la ficha de una alumna (RF-12)
+  consulta('consulta', 'Consulta de ficha'),
   accesoDenegado('acceso_denegado', 'Acceso denegado'),
   seguridad('seguridad', 'Seguridad');
 

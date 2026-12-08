@@ -377,6 +377,32 @@ void main() {
     expect(find.textContaining('"autorizaciones"'), findsOneWidget);
   });
 
+  testWidgets('la auditoría filtra las consultas de fichas (RF-12)', (tester) async {
+    final conConsulta = FakeReportesRepository(
+      eventos: [
+        ...FakeReportesRepository.eventosDemo(),
+        EventoAuditoria(
+          id: 'ev-4',
+          fecha: DateTime(2026, 11, 15, 10),
+          tipo: TipoEventoAuditoria.consulta,
+          usuariaNombre: 'Camila Sepúlveda Rivas',
+          descripcion: 'Abrió la ficha de la alumna',
+          alumnaRut: '22.341.890-2',
+          alumnaNombre: 'Valentina Soto Morales',
+        ),
+      ],
+    );
+    await abrir(tester, DirectorioAuditoriaView(repository: conConsulta));
+    expect(find.text('4 eventos'), findsOneWidget);
+
+    await tester.tap(find.byWidgetPredicate((w) => w is FiltroDesplegable && w.etiqueta == 'Tipo de acción'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Consulta de ficha').last);
+    await tester.pumpAndSettle();
+    expect(find.text('1 evento'), findsOneWidget);
+    expect(find.text('Abrió la ficha de la alumna'), findsOneWidget);
+  });
+
   testWidgets('la auditoría sin conexión lo explica', (tester) async {
     reportes.sinConexion = true;
     await abrir(tester, DirectorioAuditoriaView(repository: reportes));

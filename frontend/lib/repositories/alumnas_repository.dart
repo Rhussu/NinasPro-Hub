@@ -724,6 +724,14 @@ class SupabaseAlumnasRepository implements AlumnasRepository {
 
   @override
   Future<FichaAlumna?> ficha(String alumnaId) async {
+    // RF-12: cada apertura de la ficha queda en la bitácora. Sin permiso, la
+    // base responde 403 y registra el intento.
+    try {
+      await _client.rpc('registrar_consulta_ficha', params: {'p_alumna_id': alumnaId});
+    } on PostgrestException catch (e) {
+      if (e.code == '42501' || e.code == '403') return null;
+      rethrow;
+    }
     final fila = await _client.from('alumnas').select(_columnasFicha).eq('id', alumnaId).maybeSingle();
     if (fila == null) return null;
     final inscripciones = await _client
