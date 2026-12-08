@@ -54,19 +54,22 @@ class EvidenciaPendiente {
   final String claseId;
   final String cursoNombre;
   final String sedeNombre;
+  /// Curso (instancia) al que pertenece; filtra el inicio de Gestión por el curso elegido
+  final String? instanciaId;
   final int seccion;
   final int numeroSesion;
   final DateTime fecha;
   final String? tema;
   final int horasSinFoto;
 
-  /// Tutoras asignadas al curso, para recordarles la foto
+  /// Quienes tienen en la clase un rol que toma la foto (migración 20261208000001); null si nadie
   final String? tutoras;
 
   const EvidenciaPendiente({
     required this.claseId,
     required this.cursoNombre,
     required this.sedeNombre,
+    this.instanciaId,
     this.seccion = 1,
     required this.numeroSesion,
     required this.fecha,
@@ -131,6 +134,7 @@ class MapeoEvidencias {
     claseId: f['clase_id'] as String,
     cursoNombre: f['curso_nombre'] as String? ?? '',
     sedeNombre: f['sede_nombre'] as String? ?? '',
+    instanciaId: f['instancia_curso_id'] as String?,
     seccion: (f['seccion'] as num?)?.toInt() ?? 1,
     numeroSesion: (f['numero_sesion'] as num).toInt(),
     fecha: DateTime.parse(f['fecha'] as String),

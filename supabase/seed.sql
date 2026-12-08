@@ -472,6 +472,10 @@ INSERT INTO public.tareas_semanales_tutores (clase_id, tutor_id, rol_tarea_tutor
 -- lista del equipo. Esta semana la tiene Valeria Troncoso en PCB Beauchef.
 UPDATE public.rol_tarea_tutor SET pasa_lista_tutoras = true WHERE codigo = 'foto_asistencia';
 
+-- Recordar la foto pendiente (US-20, migración 20261208000001): «Foto y Asistencia»
+-- es el rol que toma la foto de evidencia.
+UPDATE public.rol_tarea_tutor SET toma_foto_evidencia = true WHERE codigo = 'foto_asistencia';
+
 -- Historial del portal (RF-14 A4): Valentina egresó de Desarrollo Web en Beauchef
 -- el período anterior (4 clases: presente, presente, ausente, presente).
 INSERT INTO public.instancias_curso (id, curso_id, sede_id, periodo_academico, fecha_inicio, fecha_termino, activo)

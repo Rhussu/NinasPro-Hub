@@ -7,6 +7,7 @@ import '../../repositories/justificativos_repository.dart';
 import '../../repositories/alumnas_repository.dart' show ArchivoAdjunto;
 import 'adjunto_justificativo.dart';
 import '../tutora/clase_sesion_controller.dart';
+import '../tutora/inicio_tutora_widgets.dart' show etiquetaCursoClase;
 
 /// Aviso de minimización de datos de salud junto a la explicación (RB-8)
 const avisoPrivacidadJustificativo =
@@ -34,10 +35,26 @@ class BandejaJustificativosController extends ChangeNotifier {
   /// Sede elegida; null = todas (la Directiva ve las de todas las sedes)
   String? sede;
 
-  /// Sedes con justificativos, por nombre
-  List<String> get sedes => (todos.map((j) => j.sedeNombre).toSet().toList())..sort();
+  /// Curso elegido arriba en el inicio de Gestión; null = todos. Devuelve si un
+  /// justificativo de esa instancia se muestra (ver [fijarCurso]).
+  bool Function(String? instanciaId)? _delCurso;
 
-  Iterable<JustificativoDetalle> get _deLaSede => sede == null ? todos : todos.where((j) => j.sedeNombre == sede);
+  /// Muestra solo lo del curso elegido en el selector del inicio
+  void fijarCurso(bool Function(String? instanciaId)? delCurso) {
+    _delCurso = delCurso;
+    notifyListeners();
+  }
+
+  Iterable<JustificativoDetalle> get _delCursoElegido {
+    final delCurso = _delCurso;
+    return delCurso == null ? todos : todos.where((j) => delCurso(j.instanciaId));
+  }
+
+  /// Sedes con justificativos, por nombre
+  List<String> get sedes => (_delCursoElegido.map((j) => j.sedeNombre).toSet().toList())..sort();
+
+  Iterable<JustificativoDetalle> get _deLaSede =>
+      sede == null ? _delCursoElegido : _delCursoElegido.where((j) => j.sedeNombre == sede);
 
   List<JustificativoDetalle> get filtrados => _deLaSede.where((j) => j.estado == filtro).toList();
 
@@ -233,7 +250,8 @@ class TarjetaJustificativo extends StatelessWidget {
   final JustificativoDetalle justificativo;
   final BandejaJustificativosController controller;
 
-  /// Muestra la sede junto al curso (bandeja con varias sedes)
+  /// Muestra el curso y la sede: solo si la bandeja mezcla sedes (la Directiva).
+  /// En el inicio de Gestión el curso ya está elegido arriba.
   final bool conSede;
 
   const TarjetaJustificativo({super.key, required this.justificativo, required this.controller, this.conSede = false});
@@ -298,19 +316,29 @@ class TarjetaJustificativo extends StatelessWidget {
             ),
             const SizedBox(height: 4),
             Text(
-              '${j.claseEtiqueta} · ${j.cursoNombre}${conSede ? ' · ${j.sedeNombre}' : ''}\nMotivo: ${j.motivo.label}'
+              '${j.claseEtiqueta}${conSede ? ' · ${j.cursoNombre} · ${j.sedeNombre}' : ''}\nMotivo: ${j.motivo.label}'
               '${j.enviadoPorAlumna ? '' : ' · Registrado por Gestión'}',
               style: TextStyle(fontSize: 11.5, color: secundario),
             ),
+            // El mensaje se despliega al tocarlo, para que la tarjeta no crezca de más
             if (j.explicacion != null) ...[
-              const Divider(height: 24),
-              const Text(
-                'Mensaje de justificación',
-                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
-              ),
               const SizedBox(height: 4),
-              Text('"${j.explicacion}"', style: const TextStyle(fontSize: 13.5)),
-              const SizedBox(height: 8),
+              Theme(
+                data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                child: ExpansionTile(
+                  key: Key('justificativo_mensaje_${j.id}'),
+                  tilePadding: EdgeInsets.zero,
+                  childrenPadding: const EdgeInsets.only(bottom: 8),
+                  dense: true,
+                  visualDensity: VisualDensity.compact,
+                  expandedAlignment: Alignment.centerLeft,
+                  title: const Text(
+                    'Mensaje de justificación',
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                  ),
+                  children: [Text('"${j.explicacion}"', style: const TextStyle(fontSize: 13.5))],
+                ),
+              ),
             ],
             if (j.archivoAdjunto != null && controller.permiteAdjuntos)
               BotonAbrirAdjuntoJustificativo(repository: controller.repository, ruta: j.archivoAdjunto!)
@@ -712,6 +740,15 @@ Future<void> mostrarModalRegistrarJustificativo(
                 _asa(isDark),
                 const SizedBox(height: 16),
                 const Text('Ingresar Justificativo', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                // Con varios cursos, el que está elegido arriba en el inicio
+                if (clase.cursos.length > 1 && clase.curso != null) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    etiquetaCursoClase(clase.curso!),
+                    key: const Key('justificativo_curso'),
+                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: NinasProColors.primary700),
+                  ),
+                ],
                 const SizedBox(height: 6),
                 Text(
                   'Para avisos recibidos por correo, teléfono u otro medio: se registra aprobado y la asistencia de esa clase queda Justificada, '

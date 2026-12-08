@@ -1,5 +1,5 @@
 BEGIN;
-SELECT plan(56);
+SELECT plan(59);
 
 -- =============================================================================
 -- Datos de prueba: un curso de la sede A con una tutora, tres alumnas (Ana y
@@ -430,9 +430,36 @@ SELECT pg_temp.como_sistema();
 UPDATE public.clases SET estado = 'realizada', motivo_suspension = NULL WHERE id = pg_temp.clase(4);
 SELECT pg_temp.actuar_como('9e400000-0000-0000-0000-00000000000a');
 SELECT is(
-  (SELECT numero_sesion || ' ' || (horas_sin_foto > 48) || ' ' || tutoras FROM public.evidencias_pendientes WHERE sede_nombre = 'Sede Justificativos A'),
-  '4 true Tutora A',
-  'Una clase realizada hace más de 48 horas sin foto figura pendiente, con sus tutoras (US-20 escenario 1)'
+  (SELECT numero_sesion || ' ' || (horas_sin_foto > 48) FROM public.evidencias_pendientes WHERE sede_nombre = 'Sede Justificativos A'),
+  '4 true',
+  'Una clase realizada hace más de 48 horas sin foto figura pendiente (US-20 escenario 1)'
+);
+-- «Recordar a» (migración 20261208000001): solo quien tiene en la clase un rol que toma la foto
+SELECT is(
+  (SELECT tutoras FROM public.evidencias_pendientes WHERE sede_nombre = 'Sede Justificativos A'),
+  NULL,
+  'Sin nadie con el rol que toma la foto, no hay a quién recordar aunque el curso tenga tutoras'
+);
+SELECT pg_temp.como_sistema();
+INSERT INTO public.rol_tarea_tutor (id, codigo, nombre, toma_foto_evidencia) VALUES
+  ('e4300000-0000-0000-0000-000000000001', 'jus_recepcion', 'Recepción de prueba', false),
+  ('e4300000-0000-0000-0000-000000000002', 'jus_foto', 'Foto de prueba', true);
+INSERT INTO public.tareas_semanales_tutores (clase_id, tutor_id, rol_tarea_tutor_id) VALUES
+  (pg_temp.clase(4), '7e400000-0000-0000-0000-000000000001', 'e4300000-0000-0000-0000-000000000001');
+SELECT pg_temp.actuar_como('9e400000-0000-0000-0000-00000000000a');
+SELECT is(
+  (SELECT tutoras FROM public.evidencias_pendientes WHERE sede_nombre = 'Sede Justificativos A'),
+  NULL,
+  'Un rol que no toma la foto no cuenta para recordarla'
+);
+SELECT pg_temp.como_sistema();
+INSERT INTO public.tareas_semanales_tutores (clase_id, tutor_id, rol_tarea_tutor_id) VALUES
+  (pg_temp.clase(4), '7e400000-0000-0000-0000-000000000001', 'e4300000-0000-0000-0000-000000000002');
+SELECT pg_temp.actuar_como('9e400000-0000-0000-0000-00000000000a');
+SELECT is(
+  (SELECT tutoras FROM public.evidencias_pendientes WHERE sede_nombre = 'Sede Justificativos A'),
+  'Tutora A',
+  'Gestión ve a quién recordar la foto: la tutora con el rol que toma la foto en esa clase'
 );
 SELECT is(
   (SELECT count(*)::int FROM public.evidencias_pendientes WHERE sede_nombre = 'Sede Justificativos B'),

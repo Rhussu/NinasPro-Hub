@@ -42,6 +42,8 @@ class JustificativoDetalle {
   final String? claseTema;
   final String cursoNombre;
   final String sedeNombre;
+  /// Curso (instancia) al que pertenece; filtra el inicio de Gestión por el curso elegido
+  final String? instanciaId;
   final MotivoJustificativo motivo;
   final String? explicacion;
   /// Ruta privada; solo se devuelve a quienes pueden abrir el respaldo.
@@ -69,6 +71,7 @@ class JustificativoDetalle {
     this.claseTema,
     required this.cursoNombre,
     required this.sedeNombre,
+    this.instanciaId,
     required this.motivo,
     this.explicacion,
     this.archivoAdjunto,
@@ -177,6 +180,7 @@ class MapeoJustificativos {
     claseTema: f['clase_tema'] as String?,
     cursoNombre: f['curso_nombre'] as String? ?? '',
     sedeNombre: f['sede_nombre'] as String? ?? '',
+    instanciaId: f['instancia_curso_id'] as String?,
     motivo: MotivoJustificativo.desdeDb(f['motivo']) ?? MotivoJustificativo.otro,
     explicacion: f['explicacion'] as String?,
     archivoAdjunto: f['archivo_adjunto_url'] as String?,

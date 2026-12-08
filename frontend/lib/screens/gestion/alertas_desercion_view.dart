@@ -5,40 +5,28 @@ import '../../config/ninaspro_colors.dart';
 import '../../repositories/alertas_repository.dart';
 import '../../repositories/justificativos_repository.dart' show fechaCorta;
 
-/// Recordatorio de que las alertas son para acompañar, no para clasificar (US-40 E3)
-class NotaMetodologicaAlertas extends StatelessWidget {
-  const NotaMetodologicaAlertas({super.key});
+/// (i) junto al título de las alertas: al tocarlo muestra la nota metodológica
+/// como texto flotante, igual que la descripción de los accesos rápidos (US-40 E3)
+class BotonNotaAlertas extends StatelessWidget {
+  const BotonNotaAlertas({super.key});
+
+  static const mensaje =
+      'Estas alertas son una herramienta de acompañamiento y cuidado, no una clasificación. '
+      'Se generan con 3 inasistencias seguidas sin justificar. Contacta a la familia con cercanía '
+      'y sin juzgar: la alumna nunca ve estas alertas en su portal.';
 
   @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: isDark ? NinasProColors.dark700 : NinasProColors.info100,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(
-            Icons.favorite_outline_rounded,
-            size: 18,
-            color: isDark ? NinasProColors.info300 : NinasProColors.info700,
-          ),
-          const SizedBox(width: 8),
-          const Expanded(
-            child: Text(
-              'Estas alertas son una herramienta de acompañamiento y cuidado, no una clasificación. '
-              'Se generan con 3 inasistencias seguidas sin justificar. Contacta a la familia con cercanía '
-              'y sin juzgar: la alumna nunca ve estas alertas en su portal.',
-              style: TextStyle(fontSize: 12, height: 1.35),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => const Tooltip(
+    key: Key('alertas_info'),
+    message: mensaje,
+    triggerMode: TooltipTriggerMode.tap,
+    showDuration: Duration(seconds: 10),
+    margin: EdgeInsets.symmetric(horizontal: 24),
+    child: Padding(
+      padding: EdgeInsets.all(8),
+      child: Icon(Icons.info_outline_rounded, size: 20, semanticLabel: 'Sobre las alertas'),
+    ),
+  );
 }
 
 /// Tarjeta de una alerta: alumna, racha, contacto de la apoderada y el
@@ -49,7 +37,11 @@ class TarjetaAlertaDesercion extends StatelessWidget {
   /// Abre el registro del contacto; null en una alerta ya atendida
   final VoidCallback? onRegistrarContacto;
 
-  const TarjetaAlertaDesercion({super.key, required this.alerta, this.onRegistrarContacto});
+  /// Muestra el curso y la sede: solo si la alerta es de otro curso que el
+  /// elegido arriba, o si la lista mezcla sedes (la Directiva ve todas)
+  final bool conCurso;
+
+  const TarjetaAlertaDesercion({super.key, required this.alerta, this.onRegistrarContacto, this.conCurso = false});
 
   @override
   Widget build(BuildContext context) {
@@ -95,8 +87,10 @@ class TarjetaAlertaDesercion extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 4),
-            Text('${a.cursoCodigo} · ${a.sedeNombre}', style: secundario),
+            if (conCurso) ...[
+              const SizedBox(height: 4),
+              Text('${a.cursoCodigo} · ${a.sedeNombre}', style: secundario),
+            ],
             const SizedBox(height: 6),
             Text(
               '${a.inasistenciasConsecutivas} inasistencias seguidas sin justificar (última: ${a.ultimaClase}).',
@@ -289,7 +283,19 @@ class AlertasDesercionView extends StatefulWidget {
   /// Se llama después de registrar un contacto (para refrescar el inicio)
   final VoidCallback? alCambiar;
 
-  const AlertasDesercionView({super.key, required this.repository, this.alCambiar});
+  /// Desde el inicio de Gestión: solo las alertas del curso elegido arriba
+  final bool Function(String? instanciaId)? delCurso;
+
+  /// Si una alerta es de otro curso que el elegido (su tarjeta muestra curso y sede)
+  final bool Function(String? instanciaId)? esDeOtroCurso;
+
+  const AlertasDesercionView({
+    super.key,
+    required this.repository,
+    this.alCambiar,
+    this.delCurso,
+    this.esDeOtroCurso,
+  });
 
   @override
   State<AlertasDesercionView> createState() => _AlertasDesercionViewState();
@@ -337,8 +343,13 @@ class _AlertasDesercionViewState extends State<AlertasDesercionView> {
     await _cargar();
   }
 
+  Iterable<AlertaDesercionDetalle> get _delCurso {
+    final delCurso = widget.delCurso;
+    return delCurso == null ? _alertas : _alertas.where((a) => delCurso(a.instanciaId));
+  }
+
   List<AlertaDesercionDetalle> get _visibles => [
-    for (final a in _alertas)
+    for (final a in _delCurso)
       if ((_sedeId == null || a.sedeId == _sedeId) &&
           switch (_filtro) {
             _FiltroAlertas.porContactar => !a.atendida,
@@ -352,7 +363,8 @@ class _AlertasDesercionViewState extends State<AlertasDesercionView> {
   Widget build(BuildContext context) {
     if (_cargando) return const Center(child: CircularProgressIndicator());
 
-    final sedes = {for (final a in _alertas) a.sedeId: a.sedeNombre};
+    final sedes = {for (final a in _delCurso) a.sedeId: a.sedeNombre};
+    final mezclaSedes = sedes.length > 1 && _sedeId == null;
     final visibles = _visibles;
 
     return RefreshIndicator(
@@ -361,17 +373,22 @@ class _AlertasDesercionViewState extends State<AlertasDesercionView> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(16),
         children: [
-          const NotaMetodologicaAlertas(),
-          const SizedBox(height: 12),
-          SegmentedButton<_FiltroAlertas>(
-            showSelectedIcon: false,
-            segments: const [
-              ButtonSegment(value: _FiltroAlertas.porContactar, label: Text('Por contactar')),
-              ButtonSegment(value: _FiltroAlertas.contactadas, label: Text('Contactadas')),
-              ButtonSegment(value: _FiltroAlertas.todas, label: Text('Todas')),
+          Row(
+            children: [
+              Expanded(
+                child: SegmentedButton<_FiltroAlertas>(
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(value: _FiltroAlertas.porContactar, label: Text('Por contactar')),
+                    ButtonSegment(value: _FiltroAlertas.contactadas, label: Text('Contactadas')),
+                    ButtonSegment(value: _FiltroAlertas.todas, label: Text('Todas')),
+                  ],
+                  selected: {_filtro},
+                  onSelectionChanged: (s) => setState(() => _filtro = s.first),
+                ),
+              ),
+              const BotonNotaAlertas(),
             ],
-            selected: {_filtro},
-            onSelectionChanged: (s) => setState(() => _filtro = s.first),
           ),
           // La Directiva (o Gestión de varias sedes) filtra por sede
           if (sedes.length > 1) ...[
@@ -413,6 +430,7 @@ class _AlertasDesercionViewState extends State<AlertasDesercionView> {
                 child: TarjetaAlertaDesercion(
                   alerta: a,
                   onRegistrarContacto: a.atendida ? null : () => _registrarContacto(a),
+                  conCurso: mezclaSedes || (widget.esDeOtroCurso?.call(a.instanciaId) ?? false),
                 ),
               ),
         ],

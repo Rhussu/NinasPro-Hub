@@ -15,6 +15,8 @@ class AlertaDesercionDetalle {
   final String cursoNombre;
   final String sedeId;
   final String sedeNombre;
+  /// Curso (instancia) al que pertenece; filtra el inicio de Gestión por el curso elegido
+  final String? instanciaId;
 
   /// Última clase de la racha
   final int numeroSesion;
@@ -42,6 +44,7 @@ class AlertaDesercionDetalle {
     required this.cursoNombre,
     required this.sedeId,
     required this.sedeNombre,
+    this.instanciaId,
     required this.numeroSesion,
     required this.claseFecha,
     required this.inasistenciasConsecutivas,
@@ -143,6 +146,7 @@ class MapeoAlertas {
     cursoNombre: f['curso_nombre'] as String? ?? '',
     sedeId: f['sede_id'] as String,
     sedeNombre: f['sede_nombre'] as String? ?? '',
+    instanciaId: f['instancia_curso_id'] as String?,
     numeroSesion: (f['numero_sesion'] as num).toInt(),
     claseFecha: DateTime.parse(f['clase_fecha'] as String),
     inasistenciasConsecutivas: (f['inasistencias_consecutivas'] as num).toInt(),
