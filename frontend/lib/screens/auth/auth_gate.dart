@@ -66,7 +66,11 @@ class _AuthGateState extends State<AuthGate> {
               correo: estado.correo,
               aviso: estado.aviso,
             ),
-          EtapaAuth.recuperandoContrasena => NuevaContrasenaScreen(authService: widget.authService, correo: estado.correo),
+          EtapaAuth.recuperandoContrasena => NuevaContrasenaScreen(
+              authService: widget.authService,
+              correo: estado.correo,
+              invitacion: estado.invitacion,
+            ),
           EtapaAuth.verificandoMfa => VerificacionMfaScreen(
               key: ValueKey(estado.mfaInscrita),
               authService: widget.authService,

@@ -10,8 +10,15 @@ class FakeAccesosRepository implements AccesosRepository {
   /// Si no es null, autorizar responde con este error (ej. el 403 de la base)
   String? errorAutorizar;
 
+  /// El correo de la invitación no sale: la autorización queda vigente para "Primera vez" (RF-2)
+  bool invitacionFalla = false;
+
+  /// Si no es null, reenviar la invitación responde con este error
+  String? errorReenviar;
+
   final solicitudes = <SolicitudAutorizacion>[];
   final revocadas = <String>[];
+  final reenviadas = <String>[];
 
   FakeAccesosRepository({
     List<AutorizacionCorreo>? lista,
@@ -56,6 +63,9 @@ class FakeAccesosRepository implements AccesosRepository {
       sedeId: s.sedeId,
       esLiderSede: s.esLiderSede,
       expiraEn: DateTime(2026, 12, 15),
+      // La invitación crea la cuenta, que queda sin activar hasta crear su contraseña
+      usadoEn: invitacionFalla ? null : DateTime.now(),
+      sinActivar: !invitacionFalla,
     );
     lista.insert(0, nueva);
     return ResultadoAcceso.ok(nueva);
@@ -66,5 +76,12 @@ class FakeAccesosRepository implements AccesosRepository {
     revocadas.add(id);
     lista.removeWhere((a) => a.id == id);
     return const ResultadoAcceso.ok();
+  }
+
+  @override
+  Future<ResultadoAcceso> reenviarInvitacion(String id) async {
+    reenviadas.add(id);
+    final error = errorReenviar;
+    return error == null ? const ResultadoAcceso.ok() : ResultadoAcceso.error(error);
   }
 }

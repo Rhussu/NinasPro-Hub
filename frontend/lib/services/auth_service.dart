@@ -20,7 +20,7 @@ enum EtapaAuth {
   /// Se envió el código de recuperación al correo; se espera que lo ingresen
   codigoEnviado,
 
-  /// El código se verificó: falta definir la contraseña nueva
+  /// El código se verificó (o se abrió la invitación): falta definir la contraseña nueva
   recuperandoContrasena,
 
   /// La Directiva debe verificar su segundo factor (o inscribirlo la primera vez)
@@ -41,7 +41,17 @@ class EstadoAuth {
   /// [EtapaAuth.verificandoMfa]: ya tiene un autenticador inscrito (si no, hay que inscribirlo)
   final bool mfaInscrita;
 
-  const EstadoAuth(this.etapa, {this.sesion, this.aviso, this.correo, this.mfaInscrita = false});
+  /// [EtapaAuth.recuperandoContrasena]: llegó por la invitación y crea su primera contraseña (RF-2)
+  final bool invitacion;
+
+  const EstadoAuth(
+    this.etapa, {
+    this.sesion,
+    this.aviso,
+    this.correo,
+    this.mfaInscrita = false,
+    this.invitacion = false,
+  });
 
   static const iniciando = EstadoAuth(EtapaAuth.iniciando);
 
@@ -53,10 +63,11 @@ class EstadoAuth {
       other.sesion?.rol == sesion?.rol &&
       other.aviso == aviso &&
       other.correo == correo &&
-      other.mfaInscrita == mfaInscrita;
+      other.mfaInscrita == mfaInscrita &&
+      other.invitacion == invitacion;
 
   @override
-  int get hashCode => Object.hash(etapa, sesion?.perfilId, sesion?.rol, aviso, correo, mfaInscrita);
+  int get hashCode => Object.hash(etapa, sesion?.perfilId, sesion?.rol, aviso, correo, mfaInscrita, invitacion);
 }
 
 /// Datos para inscribir el autenticador (TOTP) de la Directiva.
@@ -237,9 +248,13 @@ class SupabaseAuthService implements AuthService {
     final tokenHash = url.queryParameters['token_hash'];
     if (tokenHash != null) {
       _limpiarUrl();
-      if (url.queryParameters['type'] == 'email') {
-        await _activarCuenta(tokenHash);
-        return;
+      switch (url.queryParameters['type']) {
+        case 'email':
+          await _activarCuenta(tokenHash);
+          return;
+        case 'invite':
+          await _aceptarInvitacion(tokenHash);
+          return;
       }
     }
     await _evaluar();
@@ -269,6 +284,29 @@ class SupabaseAuthService implements AuthService {
       _emitir(EstadoAuth(
         EtapaAuth.sinSesion,
         aviso: e.code == 'otp_expired' ? 'El enlace de activación ya se usó o venció. Intenta iniciar sesión.' : mensajeErrorAuth(e),
+      ));
+      return;
+    }
+    await _evaluar();
+  }
+
+  /// Enlace de la invitación (RF-2): abre la sesión y pide crear la contraseña
+  Future<void> _aceptarInvitacion(String tokenHash) async {
+    try {
+      final r = await _client.auth.verifyOTP(type: OtpType.invite, tokenHash: tokenHash);
+      final user = r.user;
+      if (user != null) {
+        // _leerPerfil ve la contraseña pendiente y pasa a crearla
+        await _cargarSesion(user.id);
+        return;
+      }
+    } on AuthException catch (e) {
+      _emitir(EstadoAuth(
+        EtapaAuth.sinSesion,
+        aviso: e.code == 'otp_expired'
+            ? 'El enlace de la invitación ya se usó o venció. Si no alcanzaste a crear tu contraseña, '
+                  'usa "¿Olvidaste tu contraseña?" o pide a tu sede que te la reenvíe.'
+            : mensajeErrorAuth(e),
       ));
       return;
     }
@@ -316,6 +354,11 @@ class SupabaseAuthService implements AuthService {
       if (cuenta?['recuperacion_pendiente'] == true) {
         // Recarga u otra pestaña con la sesión del código: primero la contraseña nueva
         _emitir(EstadoAuth(EtapaAuth.recuperandoContrasena, correo: _client.auth.currentUser?.email));
+        return;
+      }
+      if (cuenta?['contrasena_pendiente'] == true) {
+        // Entró con el enlace de la invitación: antes de la app, su primera contraseña
+        _emitir(EstadoAuth(EtapaAuth.recuperandoContrasena, correo: _client.auth.currentUser?.email, invitacion: true));
         return;
       }
       if (cuenta?['mfa_requerida'] == true) {
@@ -470,11 +513,12 @@ class SupabaseAuthService implements AuthService {
       return const ResultadoAuth.error('Verifica primero el código que te enviamos.');
     }
     try {
+      final invitacion = _estado.value.invitacion;
       final r = await _client.auth.updateUser(UserAttributes(password: contrasena));
       // La base cierra la recuperación y desbloquea la cuenta al cambiar la contraseña
       final user = r.user;
       if (user != null) await _cargarSesion(user.id);
-      return const ResultadoAuth.ok('Tu contraseña quedó actualizada.');
+      return ResultadoAuth.ok(invitacion ? 'Tu contraseña quedó creada.' : 'Tu contraseña quedó actualizada.');
     } on AuthException catch (e) {
       return ResultadoAuth.error(mensajeErrorAuth(e));
     }

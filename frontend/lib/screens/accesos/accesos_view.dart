@@ -11,8 +11,9 @@ import '../directorio/directorio_widgets.dart';
 /// Vista "Accesos" (US-04): correos habilitados para crear su cuenta.
 ///
 /// Solo la Directiva autoriza correos, de cualquier rol y sede (las alumnas
-/// las gestiona la Directiva, no el Equipo de Gestión). Quien recibe la autorización crea su
-/// cuenta desde "Primera vez: crear mi cuenta" con ese mismo correo.
+/// las gestiona la Directiva, no el Equipo de Gestión). Al autorizar se envía una invitación
+/// por correo con un enlace de un solo uso para crear la contraseña (RF-2); si el correo no
+/// sale, la persona igual puede crear su cuenta desde "Primera vez: crear mi cuenta".
 class AccesosView extends StatefulWidget {
   final AccesosRepository repository;
   final SesionUsuario sesion;
@@ -67,10 +68,20 @@ class _AccesosViewState extends State<AccesosView> {
     if (nueva == null || !mounted) return;
     mostrarAviso(
       context,
-      '✅ ${nueva.correo} ya puede crear su cuenta en "Primera vez: crear mi cuenta". '
-      'La autorización vence el ${formatearFecha(nueva.expiraEn)}.',
+      nueva.estado() == EstadoAutorizacion.invitada
+          ? '✅ Enviamos una invitación a ${nueva.correo}. El enlace sirve una sola vez; '
+                'si vence, puedes reenviarla desde esta lista.'
+          : '⚠️ Autorizamos a ${nueva.correo}, pero no pudimos enviar la invitación. Puede crear su '
+                'cuenta en "Primera vez: crear mi cuenta" hasta el ${formatearFecha(nueva.expiraEn)}.',
     );
     _cargar();
+  }
+
+  Future<void> _reenviar(AutorizacionCorreo a) async {
+    final r = await widget.repository.reenviarInvitacion(a.id);
+    if (!mounted) return;
+    mostrarAviso(context, r.ok ? '📧 Reenviamos la invitación a ${a.correo}.' : r.error!, error: !r.ok);
+    if (r.ok) _cargar();
   }
 
   Future<void> _revocar(AutorizacionCorreo a) async {
@@ -92,7 +103,11 @@ class _AccesosViewState extends State<AccesosView> {
     if (r.ok) _cargar();
   }
 
-  bool _puedeRevocar(AutorizacionCorreo a) => a.estado() != EstadoAutorizacion.usada;
+  /// Solo se revoca lo que aún no crea la cuenta (la invitación ya la creó)
+  bool _puedeRevocar(AutorizacionCorreo a) =>
+      a.estado() == EstadoAutorizacion.pendiente || a.estado() == EstadoAutorizacion.vencida;
+
+  bool _puedeReenviar(AutorizacionCorreo a) => a.estado() == EstadoAutorizacion.invitada && !a.enlaceAbierto;
 
   @override
   Widget build(BuildContext context) {
@@ -126,6 +141,7 @@ class _AccesosViewState extends State<AccesosView> {
               _TarjetaAutorizacion(
                 autorizacion: a,
                 onRevocar: _puedeRevocar(a) ? () => _revocar(a) : null,
+                onReenviar: _puedeReenviar(a) ? () => _reenviar(a) : null,
               ),
         ],
       ),
@@ -156,8 +172,9 @@ class _Mensaje extends StatelessWidget {
 class _TarjetaAutorizacion extends StatelessWidget {
   final AutorizacionCorreo autorizacion;
   final VoidCallback? onRevocar;
+  final VoidCallback? onReenviar;
 
-  const _TarjetaAutorizacion({required this.autorizacion, this.onRevocar});
+  const _TarjetaAutorizacion({required this.autorizacion, this.onRevocar, this.onReenviar});
 
   @override
   Widget build(BuildContext context) {
@@ -166,6 +183,7 @@ class _TarjetaAutorizacion extends StatelessWidget {
     final (etiqueta, tono) = switch (a.estado()) {
       EstadoAutorizacion.pendiente => ('Pendiente', TonoChip.info),
       EstadoAutorizacion.usada => ('Cuenta creada', TonoChip.exito),
+      EstadoAutorizacion.invitada => ('Invitación enviada, sin activar', TonoChip.info),
       EstadoAutorizacion.vencida => ('Vencida', TonoChip.advertencia),
     };
     final rol = a.esLiderSede ? 'Líder de sede' : a.rol.etiqueta;
@@ -173,6 +191,7 @@ class _TarjetaAutorizacion extends StatelessWidget {
       '${a.rol.emoji} $rol',
       if (a.sedeNombre != null) a.sedeNombre!,
       if (a.estado() == EstadoAutorizacion.pendiente) 'Vence el ${formatearFecha(a.expiraEn)}',
+      if (a.estado() == EstadoAutorizacion.invitada && a.enlaceAbierto) 'Abrió el enlace y falta su contraseña',
     ].join(' · ');
 
     return Card(
@@ -196,7 +215,13 @@ class _TarjetaAutorizacion extends StatelessWidget {
               ),
             ),
             DirectorioChip(etiqueta, tono: tono),
-            if (onRevocar != null)
+            if (onReenviar != null)
+              IconButton(
+                tooltip: 'Reenviar invitación a ${a.correo}',
+                icon: const Icon(Icons.forward_to_inbox_rounded, size: 20),
+                onPressed: onReenviar,
+              )
+            else if (onRevocar != null)
               IconButton(
                 tooltip: 'Revocar acceso de ${a.correo}',
                 icon: const Icon(Icons.block_rounded, size: 20),
