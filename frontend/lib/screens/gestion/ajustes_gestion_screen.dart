@@ -5,11 +5,10 @@ import '../../repositories/voluntariado_repository.dart';
 import '../ajustes/accesos_rol.dart';
 import '../tutora/ajustes_tutora_screen.dart';
 
-/// Ajustes del Equipo de Gestión: los mismos de la Tutora, con la etiqueta de
-/// Gestión. Sus [accesos] los registra [GestionMobileScreen]: la clase de hoy,
-/// la gestión de la sede (justificativos, alertas, evidencias, tutoras, roles,
-/// calendario, voluntariado y exportación) y su trabajo como tutora. Los accesos,
-/// la auditoría se limita a las sedes asignadas; la administración de alumnas sigue siendo de Directiva.
+/// Ajustes del Equipo de Gestión: los mismos de la Tutora (perfil, apariencia y
+/// cuenta), con la etiqueta de Gestión. Sus acciones (la clase de hoy, alumnas,
+/// equipo de tutoras, y sede y reportes) están en el menú ☰ que llena
+/// [GestionMobileScreen].
 class AjustesGestionScreen extends StatelessWidget {
   final SesionUsuario sesion;
   final VoluntariadoRepository? voluntariado;

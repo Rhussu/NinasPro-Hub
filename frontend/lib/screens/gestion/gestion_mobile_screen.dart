@@ -15,7 +15,6 @@ import '../../repositories/reportes_repository.dart';
 import '../../repositories/voluntariado_repository.dart';
 import '../../widgets/ninaspro_recursos_curso.dart';
 import '../../widgets/ninaspro_skeleton.dart';
-import '../../widgets/ninaspro_speed_dial.dart';
 import '../ajustes/accesos_rol.dart';
 import '../calendario/calendario_screen.dart';
 import '../directorio/directorio_voluntariado_view.dart';
@@ -40,14 +39,14 @@ import '../accesos/accesos_view.dart';
 ///
 /// Características clave:
 /// - Todos los miembros del equipo de gestión son tutoras, pero tienen permisos extendidos de gestión de sede.
-///   Por eso el Speed Dial da acceso a las mismas pantallas de clase que la Tutora
+///   Por eso su menú ☰ de acciones da acceso a las mismas pantallas de clase que la Tutora
 ///   (asistencia, ejercicios, fotos y Kahoot), compartidas vía [ClaseSesionController].
 /// - Pantalla principal con resumen de la sede, bandeja de justificativos, clases
 ///   sin foto tras 48 horas (US-20), consentimientos pendientes (RF-4 E1) y alertas activas.
 /// - US-16/US-37: Aprobación, rechazo, registro y eliminación exclusiva de justificativos.
 /// - US-39/US-40: Alertas de deserción de la sede y registro del contacto con la apoderada.
-/// - Registra en [accesos] lo mismo que sus tarjetas y su Speed Dial, más el
-///   calendario y el voluntariado de la sede, para que Ajustes llegue a todo.
+/// - Registra en [accesos] sus acciones por familia (la clase de hoy, alumnas,
+///   equipo de tutoras, y sede y reportes): el menú ☰ de la barra superior las dibuja.
 class GestionMobileScreen extends StatefulWidget {
   /// La clase real: cursos de la sede, pase de lista de alumnas y de tutoras
   final ClaseRepository clase;
@@ -85,7 +84,7 @@ class GestionMobileScreen extends StatefulWidget {
   /// Reportes de una sede asignada (RF-11)
   final ReportesRepository? reportes;
 
-  /// Entradas de Ajustes de Gestión
+  /// Acciones del menú ☰ de Gestión
   final RegistroAccesos? accesos;
 
   const GestionMobileScreen({
@@ -134,12 +133,16 @@ class _GestionMobileScreenState extends State<GestionMobileScreen> {
   @override
   void initState() {
     super.initState();
-    _clase = ClaseSesionController(repository: widget.clase);
+    _clase = ClaseSesionController(repository: widget.clase)
+      // Guardar el pase de lista cambia lo pendiente del menú ☰
+      ..addListener(_avisarAccesos);
     final justificativos = widget.justificativos;
     if (justificativos != null) {
       // Aprobar, registrar o eliminar cambia la asistencia: se relee la clase
       _bandeja = BandejaJustificativosController(justificativos, alCambiarAsistencia: _clase.cargarCursoActual)
-        ..fijarCurso(_delCurso);
+        ..fijarCurso(_delCurso)
+        // Aprobar o rechazar cambia lo pendiente del menú ☰
+        ..addListener(_avisarAccesos);
     }
     widget.accesos?.registrar(_construirAccesos);
     _cargarDatos();
@@ -148,12 +151,18 @@ class _GestionMobileScreenState extends State<GestionMobileScreen> {
   @override
   void dispose() {
     widget.accesos?.retirar(_construirAccesos);
-    _clase.dispose();
-    _bandeja?.dispose();
+    _clase
+      ..removeListener(_avisarAccesos)
+      ..dispose();
+    _bandeja
+      ?..removeListener(_avisarAccesos)
+      ..dispose();
     super.dispose();
   }
 
-  // Cada cambio de la pantalla también actualiza sus entradas en Ajustes
+  void _avisarAccesos() => widget.accesos?.avisar();
+
+  // Cada cambio de la pantalla también actualiza sus entradas del menú ☰
   @override
   void setState(VoidCallback fn) {
     super.setState(fn);
@@ -426,7 +435,7 @@ class _GestionMobileScreenState extends State<GestionMobileScreen> {
     );
   }
 
-  /// Entradas de Ajustes: las mismas acciones de las tarjetas y el Speed Dial
+  /// Acciones del menú ☰, por familia, con lo que espera en cada una
   List<SeccionAccesos> _construirAccesos() {
     final bandeja = _bandeja;
     final catalogo = widget.catalogo;
@@ -435,145 +444,170 @@ class _GestionMobileScreenState extends State<GestionMobileScreen> {
     final encuestas = widget.encuestas;
     final alertas = _alertasActivas.length;
     final pendientes = bandeja?.cantidad(EstadoJustificativo.pendiente) ?? 0;
+    final consentimientos = _consentimientosDelCurso.length;
+    final evidencias = _evidenciasDelCurso.length;
     final registradas = _misClasesRegistradas;
     return [
       SeccionAccesos(
         'La clase de hoy',
-        accesosClaseDeHoy(
-          context,
-          _clase,
-          onElegirCurso: _elegirCurso,
-          abrirAsistencia: _abrirAsistencia,
-          abrirEjercicios: _abrirEjercicios,
-          abrirFotos: _abrirFotos,
-        ),
+        icono: Icons.co_present_rounded,
+        resumen: 'Lista, ejercicios, fotos, Kahoot y planificación',
+        [
+          ...accesosClaseDeHoy(
+            context,
+            _clase,
+            onElegirCurso: _elegirCurso,
+            abrirAsistencia: _abrirAsistencia,
+            abrirEjercicios: _abrirEjercicios,
+            abrirFotos: _abrirFotos,
+          ),
+          AccesoRol(
+            icono: Icons.groups_rounded,
+            titulo: 'Asistencia de tutoras',
+            subtitulo: 'El pase de lista del equipo, con su historial',
+            abrir: _abrirAsistenciaTutoras,
+          ),
+          AccesoRol(
+            icono: Icons.edit_note_rounded,
+            titulo: 'Planificación del curso',
+            subtitulo: 'Tema, descripción y recursos de cada clase',
+            abrir: planificacion == null ? null : () => _abrirPlanificacion(planificacion),
+          ),
+          ?accesoRecursosCurso(context, _clase.curso),
+        ],
       ),
-      SeccionAccesos('Gestión de la sede', [
-        AccesoRol(
-          icono: Icons.assignment_turned_in_rounded,
-          titulo: 'Justificativos',
-          subtitulo: pendientes == 1 ? '1 por aprobar · filtros por estado' : '$pendientes por aprobar · filtros por estado',
-          abrir: bandeja == null ? null : () => _abrirJustificativos(bandeja),
-        ),
-        AccesoRol(
-          icono: Icons.note_add_rounded,
-          titulo: 'Ingresar justificativo',
-          subtitulo: 'El aviso de la apoderada: queda aprobado',
-          abrir: bandeja == null ? null : _ingresarJustificativo,
-        ),
-        AccesoRol(
-          icono: Icons.notifications_active_rounded,
-          titulo: 'Alertas de deserción',
-          subtitulo: alertas == 1 ? '1 por contactar' : '$alertas por contactar',
-          abrir: widget.alertas == null ? null : _abrirAlertas,
-        ),
-        AccesoRol(
-          icono: Icons.verified_user_rounded,
-          titulo: 'Consentimientos pendientes',
-          subtitulo: _consentimientosDelCurso.isEmpty
-              ? 'Autorizaciones de datos al día'
-              : _consentimientosDelCurso.length == 1
-              ? '1 alumna sin autorización tras 2 sesiones'
-              : '${_consentimientosDelCurso.length} alumnas sin autorización tras 2 sesiones',
-          abrir: widget.alertas == null ? null : _abrirConsentimientos,
-        ),
-        AccesoRol(
-          icono: Icons.no_photography_rounded,
-          titulo: 'Evidencias pendientes (> 48 h)',
-          subtitulo: _evidenciasDelCurso.isEmpty
-              ? 'Fotos al día'
-              : '${_evidenciasDelCurso.length} clases sin foto',
-          abrir: widget.evidencias == null ? null : _abrirEvidenciasPendientes,
-        ),
-        AccesoRol(
-          icono: Icons.groups_rounded,
-          titulo: 'Asistencia de tutoras',
-          subtitulo: 'El pase de lista del equipo, con su historial',
-          abrir: _abrirAsistenciaTutoras,
-        ),
-        AccesoRol(
-          icono: Icons.assignment_ind_rounded,
-          titulo: 'Roles de la clase',
-          subtitulo: 'Asigna varios por tutora, también los tuyos, y marca su cumplimiento',
-          abrir: widget.roles == null ? null : _abrirRolesSemanales,
-        ),
-        AccesoRol(
-          icono: Icons.calendar_month_rounded,
-          titulo: 'Calendario de clases',
-          subtitulo: 'Suspende sesiones o agrega clases de recuperación',
-          abrir: catalogo == null
-              ? null
-              : () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => CalendarioScreen(repository: catalogo))),
-        ),
-        AccesoRol(
-          icono: Icons.rate_review_rounded,
-          titulo: 'Encuestas mensuales',
-          subtitulo: 'Participación, resultados y comentarios anónimos de cada curso',
-          abrir: encuestas == null ? null : () => _abrirEncuestas(encuestas),
-        ),
-        AccesoRol(
-          icono: Icons.file_download_rounded,
-          titulo: 'Exportar reportes',
-          subtitulo: 'Asistencia, nómina y participación de tu sede',
-          abrir: widget.reportes == null || catalogo == null || widget.sesion.sedes.isEmpty ? null : _abrirExportar,
-          sinConexion: 'Necesitas conexión y una sede asignada.',
-        ),
-        AccesoRol(
-          icono: Icons.policy_rounded,
-          titulo: 'Auditoría',
-          subtitulo: 'Registro de acciones de tus sedes asignadas',
-          abrir: widget.reportes == null || widget.sesion.sedes.isEmpty
-              ? null
-              : () => _abrirPantallaClase(
-                  'Auditoría',
-                  DirectorioAuditoriaView(repository: widget.reportes!, soloSedesAsignadas: true),
-                ),
-          sinConexion: 'Necesitas conexión y una sede asignada.',
-        ),
-        AccesoRol(
-          icono: Icons.volunteer_activism_rounded,
-          titulo: 'Voluntariado de la sede',
-          subtitulo: 'Asigna o quita tutoras en los cursos de tu sede',
-          abrir: voluntariado == null || catalogo == null
-              ? null
-              : () => _abrirPantallaClase(
-                  'Voluntariado',
-                  DirectorioVoluntariadoView(
-                    repository: voluntariado,
-                    catalogo: catalogo,
-                    soloLectura: true,
-                    puedeAsignarCursos: true,
+      SeccionAccesos(
+        'Alumnas',
+        icono: Icons.school_rounded,
+        resumen: 'Justificativos, consentimientos, alertas y accesos',
+        [
+          AccesoRol(
+            icono: Icons.assignment_turned_in_rounded,
+            titulo: 'Justificativos',
+            subtitulo: pendientes == 1 ? '1 por aprobar · filtros por estado' : '$pendientes por aprobar · filtros por estado',
+            abrir: bandeja == null ? null : () => _abrirJustificativos(bandeja),
+            pendientes: pendientes,
+          ),
+          AccesoRol(
+            icono: Icons.note_add_rounded,
+            titulo: 'Ingresar justificativo',
+            subtitulo: 'El aviso de la apoderada: queda aprobado',
+            abrir: bandeja == null ? null : _ingresarJustificativo,
+          ),
+          AccesoRol(
+            icono: Icons.verified_user_rounded,
+            titulo: 'Consentimientos pendientes',
+            subtitulo: consentimientos == 0
+                ? 'Autorizaciones de datos al día'
+                : consentimientos == 1
+                ? '1 alumna sin autorización tras 2 sesiones'
+                : '$consentimientos alumnas sin autorización tras 2 sesiones',
+            abrir: widget.alertas == null ? null : _abrirConsentimientos,
+            pendientes: consentimientos,
+          ),
+          AccesoRol(
+            icono: Icons.notifications_active_rounded,
+            titulo: 'Alertas de deserción',
+            subtitulo: alertas == 1 ? '1 por contactar' : '$alertas por contactar',
+            abrir: widget.alertas == null ? null : _abrirAlertas,
+            pendientes: alertas,
+          ),
+          AccesoRol(
+            icono: Icons.vpn_key_rounded,
+            titulo: 'Accesos de alumnas',
+            subtitulo: 'Autoriza correos de alumnas de tu sede para crear su cuenta',
+            abrir: widget.accesosRepository == null
+                ? null
+                : () => _abrirPantallaClase(
+                    'Accesos de alumnas',
+                    AccesosView(repository: widget.accesosRepository!, sesion: widget.sesion),
                   ),
-                ),
-        ),
-        AccesoRol(
-          icono: Icons.vpn_key_rounded,
-          titulo: 'Accesos de alumnas',
-          subtitulo: 'Autoriza correos de alumnas de tu sede para crear su cuenta',
-          abrir: widget.accesosRepository == null
-              ? null
-              : () => _abrirPantallaClase(
-                  'Accesos de alumnas',
-                  AccesosView(repository: widget.accesosRepository!, sesion: widget.sesion),
-                ),
-        ),
-      ]),
-      SeccionAccesos('Mi trabajo como tutora', [
-        AccesoRol(
-          icono: Icons.how_to_reg_rounded,
-          titulo: 'Mi asistencia',
-          subtitulo: '${registradas.where((c) => c.estado == EstadoAsistencia.presente).length} de '
-              '${registradas.length} clases, con tus roles',
-          abrir: _abrirMiAsistencia,
-        ),
-        AccesoRol(
-          icono: Icons.edit_note_rounded,
-          titulo: 'Planificación del curso',
-          subtitulo: 'Tema, descripción y recursos de cada clase',
-          abrir: planificacion == null ? null : () => _abrirPlanificacion(planificacion),
-        ),
-        ?accesoRecursosCurso(context, _clase.curso),
-      ]),
+          ),
+        ],
+      ),
+      SeccionAccesos(
+        'Equipo de tutoras',
+        icono: Icons.diversity_3_rounded,
+        resumen: 'Roles de la clase, voluntariado y tu asistencia',
+        [
+          AccesoRol(
+            icono: Icons.assignment_ind_rounded,
+            titulo: 'Roles de la clase',
+            subtitulo: 'Asigna varios por tutora, también los tuyos, y marca su cumplimiento',
+            abrir: widget.roles == null ? null : _abrirRolesSemanales,
+          ),
+          AccesoRol(
+            icono: Icons.volunteer_activism_rounded,
+            titulo: 'Voluntariado de la sede',
+            subtitulo: 'Asigna o quita tutoras en los cursos de tu sede',
+            abrir: voluntariado == null || catalogo == null
+                ? null
+                : () => _abrirPantallaClase(
+                    'Voluntariado',
+                    DirectorioVoluntariadoView(
+                      repository: voluntariado,
+                      catalogo: catalogo,
+                      soloLectura: true,
+                      puedeAsignarCursos: true,
+                    ),
+                  ),
+          ),
+          AccesoRol(
+            icono: Icons.how_to_reg_rounded,
+            titulo: 'Mi asistencia',
+            subtitulo: '${registradas.where((c) => c.estado == EstadoAsistencia.presente).length} de '
+                '${registradas.length} clases, con tus roles',
+            abrir: _abrirMiAsistencia,
+          ),
+        ],
+      ),
+      SeccionAccesos(
+        'Sede y reportes',
+        icono: Icons.apartment_rounded,
+        resumen: 'Calendario, evidencias, encuestas, reportes y auditoría',
+        [
+          AccesoRol(
+            icono: Icons.calendar_month_rounded,
+            titulo: 'Calendario de clases',
+            subtitulo: 'Suspende sesiones o agrega clases de recuperación',
+            abrir: catalogo == null
+                ? null
+                : () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => CalendarioScreen(repository: catalogo))),
+          ),
+          AccesoRol(
+            icono: Icons.no_photography_rounded,
+            titulo: 'Evidencias pendientes (> 48 h)',
+            subtitulo: evidencias == 0 ? 'Fotos al día' : '$evidencias clases sin foto',
+            abrir: widget.evidencias == null ? null : _abrirEvidenciasPendientes,
+            pendientes: evidencias,
+          ),
+          AccesoRol(
+            icono: Icons.rate_review_rounded,
+            titulo: 'Encuestas mensuales',
+            subtitulo: 'Participación, resultados y comentarios anónimos de cada curso',
+            abrir: encuestas == null ? null : () => _abrirEncuestas(encuestas),
+          ),
+          AccesoRol(
+            icono: Icons.file_download_rounded,
+            titulo: 'Exportar reportes',
+            subtitulo: 'Asistencia, nómina y participación de tu sede',
+            abrir: widget.reportes == null || catalogo == null || widget.sesion.sedes.isEmpty ? null : _abrirExportar,
+            sinConexion: 'Necesitas conexión y una sede asignada.',
+          ),
+          AccesoRol(
+            icono: Icons.policy_rounded,
+            titulo: 'Auditoría',
+            subtitulo: 'Registro de acciones de tus sedes asignadas',
+            abrir: widget.reportes == null || widget.sesion.sedes.isEmpty
+                ? null
+                : () => _abrirPantallaClase(
+                    'Auditoría',
+                    DirectorioAuditoriaView(repository: widget.reportes!, soloSedesAsignadas: true),
+                  ),
+            sinConexion: 'Necesitas conexión y una sede asignada.',
+          ),
+        ],
+      ),
     ];
   }
 
@@ -587,60 +621,6 @@ class _GestionMobileScreenState extends State<GestionMobileScreen> {
         onRefresh: _recargar,
         child: _cargando || _recargando ? const NinasProSkeletonInicio() : _buildPantallaPrincipal(isDark),
       ),
-      // Speed Dial: el primer elemento de la lista queda arriba y el último junto al rayito
-      floatingActionButton: NinasProSpeedDial(
-        acciones: [
-          AccionRapida(
-            icon: Icons.note_add_rounded,
-            tooltip: 'Ingresar justificativo',
-            backgroundColor: NinasProColors.neutral100,
-            foregroundColor: NinasProColors.neutral900,
-            onTap: _ingresarJustificativo,
-          ),
-          AccionRapida(
-            icon: Icons.assignment_ind_rounded,
-            tooltip: 'Asignar roles a tutoras',
-            backgroundColor: NinasProColors.secondary100,
-            foregroundColor: NinasProColors.secondary900,
-            onTap: _abrirRolesSemanales,
-          ),
-          AccionRapida(
-            icon: Icons.groups_rounded,
-            tooltip: 'Asistencia de tutoras',
-            backgroundColor: NinasProColors.info100,
-            foregroundColor: NinasProColors.info900,
-            onTap: _abrirAsistenciaTutoras,
-          ),
-          AccionRapida(
-            icon: Icons.emoji_events_rounded,
-            tooltip: 'Registrar Kahoot',
-            backgroundColor: NinasProColors.warning100,
-            foregroundColor: NinasProColors.warning900,
-            onTap: () => mostrarModalRegistroKahoot(context, _clase),
-          ),
-          AccionRapida(
-            icon: Icons.camera_alt_rounded,
-            tooltip: 'Fotos',
-            backgroundColor: NinasProColors.accent100,
-            foregroundColor: NinasProColors.accent900,
-            onTap: _abrirFotos,
-          ),
-          AccionRapida(
-            icon: Icons.code_rounded,
-            tooltip: 'Ejercicios',
-            backgroundColor: NinasProColors.success100,
-            foregroundColor: NinasProColors.success900,
-            onTap: _abrirEjercicios,
-          ),
-          AccionRapida(
-            icon: Icons.fact_check_rounded,
-            tooltip: 'Asistencia',
-            backgroundColor: NinasProColors.primary100,
-            foregroundColor: NinasProColors.primary900,
-            onTap: _abrirAsistencia,
-          ),
-        ],
-      ),
     );
   }
 
@@ -652,7 +632,7 @@ class _GestionMobileScreenState extends State<GestionMobileScreen> {
 
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 96),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
       children: [
         if (_clase.error != null) ...[
           AvisoErrorClase(mensaje: _clase.error!),
@@ -687,7 +667,7 @@ class _GestionMobileScreenState extends State<GestionMobileScreen> {
             ),
             const SizedBox(width: 10),
             Expanded(
-              // Abre mi registro individual; la de todas las tutoras está en el Speed Dial
+              // Abre mi registro individual; la de todas las tutoras está en el menú ☰
               child: TarjetaMiAsistencia(
                 asistidas: _misClasesRegistradas.where((c) => c.estado == EstadoAsistencia.presente).length,
                 registradas: _misClasesRegistradas.length,
@@ -830,8 +810,8 @@ class _GestionMobileScreenState extends State<GestionMobileScreen> {
         ],
 
         const TarjetaConsejo(
-          texto: 'Tip: toca ⚡ para pasar lista, registrar ejercicios, subir la foto de la clase '
-              'o guardar el podio Kahoot, igual que una tutora en el aula.',
+          texto: 'Tip: toca ☰ (arriba a la izquierda) para pasar lista, subir la foto de la clase, '
+              'guardar el podio Kahoot o abrir cualquier acción de Gestión. Lo pendiente aparece con un número.',
         ),
       ],
     );

@@ -10,7 +10,6 @@ import '../../repositories/planificacion_repository.dart';
 import '../../repositories/roles_repository.dart';
 import '../../widgets/ninaspro_recursos_curso.dart';
 import '../../widgets/ninaspro_skeleton.dart';
-import '../../widgets/ninaspro_speed_dial.dart';
 import '../ajustes/accesos_rol.dart';
 import '../calendario/calendario_screen.dart';
 import '../planificacion/planificacion_curso_view.dart';
@@ -27,13 +26,14 @@ import 'inicio_tutora_widgets.dart';
 /// (justificativos, alertas, asistencia y roles de otras tutoras):
 /// - Resumen: alumnas presentes, mi asistencia como tutora y mi rol de la semana (solo lectura).
 /// - Recursos del curso (Classroom y Juez Virtual).
-/// - Speed Dial con la operación de la clase: US-13 asistencia, US-28 ejercicios,
-///   US-18/US-19 fotos ([FotosClaseView]) y US-29 podio Kahoot (vistas en [clase_sesion_views.dart]).
+/// - Menú ☰ de acciones (en la barra superior) con la operación de la clase: US-13
+///   asistencia, US-28 ejercicios, US-18/US-19 fotos ([FotosClaseView]) y US-29
+///   podio Kahoot (vistas en [clase_sesion_views.dart]), su curso y su trabajo.
 /// - En el pase de lista ve el estado de los justificativos, sin resolverlos (US-38).
 /// - Si tiene en la clase un rol que pasa la lista de tutoras, es la tutora designada y
-///   registra la asistencia del equipo (RF-24, US-33): Speed Dial, tarjeta y Ajustes.
-/// - Registra en [accesos] lo mismo que sus tarjetas y su Speed Dial, más el
-///   cronograma, para que Ajustes llegue a todo (ver [AccesoRol]).
+///   registra la asistencia del equipo (RF-24, US-33): tarjeta y menú ☰.
+/// - Registra en [accesos] sus acciones por familia (la clase de hoy, mi curso y
+///   mi trabajo como tutora): el menú ☰ de la barra superior las dibuja (ver [AccesoRol]).
 class TutoraMobileScreen extends StatefulWidget {
   /// La clase real: cursos, pase de lista, participación y podio
   final ClaseRepository clase;
@@ -53,7 +53,7 @@ class TutoraMobileScreen extends StatefulWidget {
   /// Editor de la planificación de las clases del curso (RF-13)
   final PlanificacionRepository? planificacion;
 
-  /// Entradas de Ajustes de la tutora
+  /// Acciones del menú ☰ de la tutora
   final RegistroAccesos? accesos;
 
   const TutoraMobileScreen({
@@ -83,7 +83,9 @@ class _TutoraMobileScreenState extends State<TutoraMobileScreen> {
   @override
   void initState() {
     super.initState();
-    _clase = ClaseSesionController(repository: widget.clase, tutoraId: widget.sesion.perfilId);
+    _clase = ClaseSesionController(repository: widget.clase, tutoraId: widget.sesion.perfilId)
+      // Guardar el pase de lista cambia lo pendiente del menú ☰
+      ..addListener(_avisarAccesos);
     widget.accesos?.registrar(_construirAccesos);
     _cargarDatos();
   }
@@ -91,11 +93,15 @@ class _TutoraMobileScreenState extends State<TutoraMobileScreen> {
   @override
   void dispose() {
     widget.accesos?.retirar(_construirAccesos);
-    _clase.dispose();
+    _clase
+      ..removeListener(_avisarAccesos)
+      ..dispose();
     super.dispose();
   }
 
-  // Cada cambio de la pantalla también actualiza sus entradas en Ajustes
+  void _avisarAccesos() => widget.accesos?.avisar();
+
+  // Cada cambio de la pantalla también actualiza las acciones del menú ☰
   @override
   void setState(VoidCallback fn) {
     super.setState(fn);
@@ -189,10 +195,10 @@ class _TutoraMobileScreenState extends State<TutoraMobileScreen> {
     (c) => c.sesion.id == sesionId && c.roles.any((r) => r.rol.pasaListaTutoras),
   );
 
-  /// Designada en la clase actual: ve la acción en el Speed Dial y en el inicio
+  /// Designada en la clase actual: ve la tarjeta en el inicio y la acción en la clase de hoy
   bool get _designadaHoy => _clase.sesionId.isNotEmpty && _designadaEn(_clase.sesionId);
 
-  /// Designada en alguna clase del curso: puede abrir la lista desde Ajustes para corregirla
+  /// Designada en alguna clase del curso: puede abrir la lista desde el menú ☰ para corregirla
   bool get _designadaEnAlguna => _historial.any((c) => c.roles.any((r) => r.rol.pasaListaTutoras));
 
   Future<void> _abrirAsistenciaTutoras() async {
@@ -221,66 +227,84 @@ class _TutoraMobileScreenState extends State<TutoraMobileScreen> {
     MiHistorialTutoraView(historial: _historial, sesionActualId: _clase.sesionId),
   );
 
-  /// Entradas de Ajustes: las mismas acciones de las tarjetas y el Speed Dial
+  /// Acciones del menú ☰, por familia (antes en el ⚡ y en Ajustes)
   List<SeccionAccesos> _construirAccesos() {
     final curso = _clase.curso;
     final registradas = _clasesRegistradas;
     final catalogo = widget.catalogo;
     final planificacion = widget.planificacion;
     return [
-      SeccionAccesos('La clase de hoy', [
-        ...accesosClaseDeHoy(
-          context,
-          _clase,
-          onElegirCurso: _elegirCurso,
-          abrirAsistencia: _abrirAsistencia,
-          abrirEjercicios: _abrirEjercicios,
-          abrirFotos: _abrirFotos,
-        ),
-      ]),
-      SeccionAccesos('Mi trabajo como tutora', [
-        AccesoRol(
-          icono: Icons.how_to_reg_rounded,
-          titulo: 'Mi asistencia',
-          subtitulo: '${registradas.where((c) => c.estado == EstadoAsistencia.presente).length} de '
-              '${registradas.length} clases, con tus roles',
-          abrir: _abrirMiAsistencia,
-        ),
-        AccesoRol(
-          icono: Icons.assignment_ind_rounded,
-          titulo: 'Roles de la clase',
-          subtitulo: 'Marca los tuyos y mira los del equipo',
-          abrir: widget.roles == null ? null : _abrirRolesEquipo,
-        ),
-        if (_designadaEnAlguna)
-          AccesoRol(
-            icono: Icons.groups_rounded,
-            titulo: 'Asistencia de tutoras',
-            subtitulo: _designadaHoy
-                ? 'Hoy te toca pasar la lista del equipo'
-                : 'Las clases en que estás designada, para corregirlas',
-            abrir: _abrirAsistenciaTutoras,
+      SeccionAccesos(
+        'La clase de hoy',
+        icono: Icons.co_present_rounded,
+        resumen: 'Lista, ejercicios, fotos y Kahoot',
+        [
+          ...accesosClaseDeHoy(
+            context,
+            _clase,
+            onElegirCurso: _elegirCurso,
+            abrirAsistencia: _abrirAsistencia,
+            abrirEjercicios: _abrirEjercicios,
+            abrirFotos: _abrirFotos,
           ),
-        AccesoRol(
-          icono: Icons.calendar_month_rounded,
-          titulo: 'Cronograma',
-          subtitulo: 'Las clases del curso, en solo lectura',
-          abrir: catalogo == null || curso == null
-              ? null
-              : () => Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => CalendarioScreen(repository: catalogo, instanciaInicial: curso, soloLectura: true),
+          // Solo la tutora designada (RF-24)
+          if (_designadaEnAlguna)
+            AccesoRol(
+              icono: Icons.groups_rounded,
+              titulo: 'Asistencia de tutoras',
+              subtitulo: _designadaHoy
+                  ? 'Hoy te toca pasar la lista del equipo'
+                  : 'Las clases en que estás designada, para corregirlas',
+              abrir: _abrirAsistenciaTutoras,
+            ),
+        ],
+      ),
+      SeccionAccesos(
+        'Mi curso',
+        icono: Icons.menu_book_rounded,
+        resumen: 'Cronograma, planificación y recursos',
+        [
+          AccesoRol(
+            icono: Icons.calendar_month_rounded,
+            titulo: 'Cronograma',
+            subtitulo: 'Las clases del curso, en solo lectura',
+            abrir: catalogo == null || curso == null
+                ? null
+                : () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => CalendarioScreen(repository: catalogo, instanciaInicial: curso, soloLectura: true),
+                    ),
                   ),
-                ),
-        ),
-        AccesoRol(
-          icono: Icons.edit_note_rounded,
-          titulo: 'Planificación del curso',
-          subtitulo: 'Tema, descripción y recursos de cada clase',
-          abrir: planificacion == null ? null : () => _abrirPlanificacion(planificacion),
-        ),
-        ?accesoRecursosCurso(context, curso),
-      ]),
+          ),
+          AccesoRol(
+            icono: Icons.edit_note_rounded,
+            titulo: 'Planificación del curso',
+            subtitulo: 'Tema, descripción y recursos de cada clase',
+            abrir: planificacion == null ? null : () => _abrirPlanificacion(planificacion),
+          ),
+          ?accesoRecursosCurso(context, curso),
+        ],
+      ),
+      SeccionAccesos(
+        'Mi trabajo como tutora',
+        icono: Icons.volunteer_activism_rounded,
+        resumen: 'Tu asistencia y tus roles',
+        [
+          AccesoRol(
+            icono: Icons.how_to_reg_rounded,
+            titulo: 'Mi asistencia',
+            subtitulo: '${registradas.where((c) => c.estado == EstadoAsistencia.presente).length} de '
+                '${registradas.length} clases, con tus roles',
+            abrir: _abrirMiAsistencia,
+          ),
+          AccesoRol(
+            icono: Icons.assignment_ind_rounded,
+            titulo: 'Roles de la clase',
+            subtitulo: 'Marca los tuyos y mira los del equipo',
+            abrir: widget.roles == null ? null : _abrirRolesEquipo,
+          ),
+        ],
+      ),
     ];
   }
 
@@ -292,48 +316,6 @@ class _TutoraMobileScreenState extends State<TutoraMobileScreen> {
         onRefresh: _recargar,
         child: _cargando || _recargando ? const NinasProSkeletonInicio() : _buildPantallaPrincipal(),
       ),
-      // Speed Dial: el primer elemento de la lista queda arriba y el último junto al rayito
-      floatingActionButton: NinasProSpeedDial(
-        acciones: [
-          // Solo la tutora designada para la clase de hoy (RF-24)
-          if (_designadaHoy)
-            AccionRapida(
-              icon: Icons.groups_rounded,
-              tooltip: 'Asistencia de tutoras',
-              backgroundColor: NinasProColors.accent100,
-              foregroundColor: NinasProColors.accent900,
-              onTap: _abrirAsistenciaTutoras,
-            ),
-          AccionRapida(
-            icon: Icons.emoji_events_rounded,
-            tooltip: 'Registrar Kahoot',
-            backgroundColor: NinasProColors.warning100,
-            foregroundColor: NinasProColors.warning900,
-            onTap: () => mostrarModalRegistroKahoot(context, _clase),
-          ),
-          AccionRapida(
-            icon: Icons.camera_alt_rounded,
-            tooltip: 'Fotos',
-            backgroundColor: NinasProColors.accent100,
-            foregroundColor: NinasProColors.accent900,
-            onTap: _abrirFotos,
-          ),
-          AccionRapida(
-            icon: Icons.code_rounded,
-            tooltip: 'Ejercicios',
-            backgroundColor: NinasProColors.success100,
-            foregroundColor: NinasProColors.success900,
-            onTap: _abrirEjercicios,
-          ),
-          AccionRapida(
-            icon: Icons.fact_check_rounded,
-            tooltip: 'Asistencia',
-            backgroundColor: NinasProColors.primary100,
-            foregroundColor: NinasProColors.primary900,
-            onTap: _abrirAsistencia,
-          ),
-        ],
-      ),
     );
   }
 
@@ -344,7 +326,7 @@ class _TutoraMobileScreenState extends State<TutoraMobileScreen> {
 
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 96),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
       children: [
         if (_clase.error != null) ...[
           AvisoErrorClase(mensaje: _clase.error!),
@@ -436,8 +418,8 @@ class _TutoraMobileScreenState extends State<TutoraMobileScreen> {
         ],
 
         const TarjetaConsejo(
-          texto: 'Tip: toca ⚡ para pasar lista, registrar ejercicios, subir la foto de la clase '
-              'o guardar el podio Kahoot.',
+          texto: 'Tip: toca ☰ (arriba a la izquierda) para pasar lista, registrar ejercicios, '
+              'subir la foto de la clase o guardar el podio Kahoot. Lo pendiente aparece con un número.',
         ),
       ],
     );

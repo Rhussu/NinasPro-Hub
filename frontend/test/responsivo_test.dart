@@ -66,11 +66,34 @@ void main() {
       });
     }
 
+    for (final MapEntry(key: perfil, value: (sesion, _)) in perfilesMoviles.entries.take(2)) {
+      testWidgets('$perfil en $dispositivo: el menú ☰ cabe con todas sus familias abiertas', (tester) async {
+        await abrir(tester, sesion, tamano);
+        await tester.tap(find.byTooltip('Menú de acciones'));
+        await tester.pumpAndSettle();
+        expect(find.text('Acciones'), findsOneWidget);
+        // Abre las familias que parten cerradas; todo el menú se desplaza junto
+        final lista = find.descendant(of: find.byKey(const ValueKey('menu-acciones')), matching: find.byType(Scrollable)).first;
+        final familias = sesion.rol == RolUsuario.tutora
+            ? ['Mi curso', 'Mi trabajo como tutora']
+            : ['Alumnas', 'Equipo de tutoras', 'Sede y reportes'];
+        for (final familia in familias) {
+          await tester.scrollUntilVisible(find.text(familia), 120, scrollable: lista);
+          await tester.tap(find.text(familia));
+          await tester.pumpAndSettle();
+        }
+        expect(tester.takeException(), isNull);
+        // RNF-U-1: el encabezado de cada familia mide al menos 44 px de alto
+        final encabezado = find.ancestor(of: find.text(familias.last), matching: find.byType(InkWell)).first;
+        expect(tester.getSize(encabezado).height, greaterThanOrEqualTo(44));
+      });
+    }
+
     testWidgets('Tutora en $dispositivo: el pase de lista cabe y sus botones miden al menos 44 px', (tester) async {
       await abrir(tester, SesionesDemo.tutora, tamano);
-      await tester.tap(find.byTooltip('Acciones rápidas'));
+      await tester.tap(find.byTooltip('Menú de acciones'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Asistencia'));
+      await tester.tap(find.text('Pasar lista'));
       await tester.pumpAndSettle();
       expect(find.text('Guardar Asistencia de la Clase'), findsOneWidget);
       expect(tester.takeException(), isNull);

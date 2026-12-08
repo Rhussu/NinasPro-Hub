@@ -11,7 +11,6 @@ import 'package:ninas_pro_hub/screens/directorio/directorio_auditoria_view.dart'
 import 'package:ninas_pro_hub/screens/hub_shell_screen.dart';
 import 'package:ninas_pro_hub/screens/tutora/inicio_tutora_widgets.dart';
 import 'package:ninas_pro_hub/widgets/ninaspro_recursos_curso.dart';
-import 'package:ninas_pro_hub/widgets/ninaspro_speed_dial.dart';
 
 import 'fakes/fake_alertas_repository.dart';
 import 'fakes/fake_alumnas_repository.dart';
@@ -25,8 +24,9 @@ import 'fakes/fake_reportes_repository.dart';
 import 'fakes/fake_roles_repository.dart';
 import 'fakes/fake_voluntariado_repository.dart';
 
-/// Ajustes como acceso a todo lo de cada perfil (PR 8): cada entrada abre la
-/// misma vista que su tarjeta o su Speed Dial, y un rol no ve lo de otro.
+/// Ajustes y el menú ☰ como acceso a todo lo de cada perfil (PR 8): cada
+/// entrada abre la misma vista que su tarjeta o su acción del menú, y un rol no
+/// ve lo de otro.
 void main() {
   late FakeClaseRepository clase;
   late FakeJustificativosRepository justificativos;
@@ -111,10 +111,50 @@ void main() {
     }
   }
 
-  /// Los tooltips del Speed Dial de la pantalla principal
-  List<String> accionesSpeedDial(WidgetTester tester) => [
-    for (final a in tester.widget<NinasProSpeedDial>(find.byType(NinasProSpeedDial)).acciones) a.tooltip,
-  ];
+  /// Abre el menú ☰ de la barra superior
+  Future<void> abrirMenu(WidgetTester tester) async {
+    await tester.tap(find.byTooltip('Menú de acciones'));
+    await tester.pumpAndSettle();
+  }
+
+  // Una acción del menú ☰ (fila con su nombre dentro del menú)
+  Finder accionMenu(String titulo) =>
+      find.descendant(of: find.byKey(const ValueKey('menu-acciones')), matching: find.text(titulo));
+
+  Finder buscadorMenu() =>
+      find.descendant(of: find.byKey(const ValueKey('menu-acciones')), matching: find.byType(TextField));
+
+  /// Abre el menú ☰ (si está cerrado), busca la acción por su nombre y la toca
+  Future<void> tocarMenu(WidgetTester tester, String titulo) async {
+    if (find.byKey(const ValueKey('menu-acciones')).evaluate().isEmpty) await abrirMenu(tester);
+    await tester.enterText(buscadorMenu(), titulo);
+    await tester.pumpAndSettle();
+    await tester.tap(accionMenu(titulo));
+    await tester.pumpAndSettle();
+  }
+
+  // Abre la acción desde el menú, comprueba su vista y vuelve al inicio
+  Future<void> abrirYVolverMenu(WidgetTester tester, String titulo, Finder vista) async {
+    await tocarMenu(tester, titulo);
+    expect(vista, findsWidgets, reason: 'la acción "$titulo" abre su vista');
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+  }
+
+  /// Las familias del menú ☰ aparecen en este orden
+  void familiasEnOrden(WidgetTester tester, List<String> titulos) {
+    final ys = [for (final t in titulos) tester.getTopLeft(accionMenu(t)).dy];
+    for (var i = 1; i < ys.length; i++) {
+      expect(ys[i], greaterThan(ys[i - 1]), reason: '${titulos[i - 1]} va antes que ${titulos[i]}');
+    }
+  }
+
+  /// Ajustes de Gestión y Tutora: el perfil, la apariencia y la cuenta, sin acciones
+  void ajustesSinAcciones(WidgetTester tester, List<String> acciones) {
+    for (final accion in acciones) {
+      expect(find.text(accion), findsNothing, reason: 'Ajustes ya no lista $accion: está en el menú ☰');
+    }
+  }
 
   group('RegistroAccesos', () {
     test('entrega las secciones de quien se registró y avisa los cambios', () {
@@ -136,81 +176,105 @@ void main() {
       expect(registro.secciones, isEmpty);
       registro.dispose();
     });
+
+    test('suma lo pendiente de cada acción, de su familia y del rol (el número del ☰)', () {
+      final registro = RegistroAccesos()
+        ..registrar(() => const [
+          SeccionAccesos('La clase de hoy', [
+            AccesoRol(icono: Icons.fact_check_rounded, titulo: 'Pasar lista', pendientes: 1),
+            AccesoRol(icono: Icons.code_rounded, titulo: 'Ejercicios'),
+          ]),
+          SeccionAccesos('Alumnas', icono: Icons.school_rounded, resumen: 'Justificativos y alertas', [
+            AccesoRol(icono: Icons.assignment_turned_in_rounded, titulo: 'Justificativos', pendientes: 3),
+            AccesoRol(icono: Icons.notifications_active_rounded, titulo: 'Alertas de deserción', pendientes: 1),
+          ]),
+        ]);
+      expect(registro.secciones.map((s) => s.pendientes), [1, 4]);
+      expect(registro.pendientes, 5);
+      expect(registro.secciones.last.icono, Icons.school_rounded);
+      registro.dispose();
+    });
   });
 
   group('Tutora', () {
-    testWidgets('Ajustes llega a la clase de hoy y a su trabajo, en ese orden y sin lo de Gestión', (tester) async {
+    testWidgets('el inicio conserva sus tarjetas, Ajustes queda para la cuenta y las acciones están en el menú ☰', (tester) async {
       await abrirShell(tester, SesionesDemo.tutora);
 
-      // Cada acción del Speed Dial y cada tarjeta tiene su entrada
-      const entradaDeAccion = {
-        'Asistencia': 'Asistencia',
-        'Ejercicios': 'Ejercicios',
-        'Fotos': 'Fotos',
-        'Registrar Kahoot': 'Podio Kahoot',
-      };
-      final acciones = accionesSpeedDial(tester);
-      expect(acciones.toSet(), entradaDeAccion.keys.toSet());
+      // La pantalla principal de siempre, sin el ⚡
+      expect(find.byType(FloatingActionButton), findsNothing);
       expect(find.byType(TarjetaPresentesClase), findsOneWidget);
       expect(find.byType(TarjetaMiAsistencia), findsOneWidget);
       expect(find.byType(TarjetaMisRoles), findsOneWidget);
       expect(find.byType(NinasProRecursosCursoCard), findsOneWidget);
 
+      // Ajustes: solo perfil, apariencia y cuenta
       await abrirAjustes(tester);
-      enOrden(tester, ['LA CLASE DE HOY', 'MI TRABAJO COMO TUTORA', 'MI PERFIL', 'APARIENCIA', 'CUENTA']);
-      for (final entrada in [
-        ...entradaDeAccion.values,
-        'Mi asistencia', // TarjetaMiAsistencia
-        'Roles de la clase', // TarjetaMisRoles
-        'Recursos del curso', // NinasProRecursosCursoCard
-        'Cronograma',
-      ]) {
-        expect(find.widgetWithText(ListTile, entrada), findsOneWidget, reason: 'falta la entrada $entrada');
+      enOrden(tester, ['MI PERFIL', 'APARIENCIA', 'CUENTA']);
+      ajustesSinAcciones(tester, ['LA CLASE DE HOY', 'MI TRABAJO COMO TUTORA', 'Pasar lista', 'Podio Kahoot', 'Cronograma']);
+      expect(find.widgetWithText(ListTile, 'Curso'), findsOneWidget); // el de Mi perfil
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      // El menú ☰: las acciones del ⚡ y las que estaban en Ajustes, por familia
+      await abrirMenu(tester);
+      familiasEnOrden(tester, ['La clase de hoy', 'Mi curso', 'Mi trabajo como tutora']);
+      for (final familia in ['Mi curso', 'Mi trabajo como tutora']) {
+        await tester.tap(accionMenu(familia));
+        await tester.pumpAndSettle();
       }
-      // Con un solo curso no se elige curso (queda solo el de Mi perfil)
-      expect(find.widgetWithText(ListTile, 'Curso'), findsOneWidget);
-      expect(find.text('Exportar reportes'), findsNothing);
+      for (final accion in [
+        'Pasar lista',
+        'Ejercicios',
+        'Fotos',
+        'Podio Kahoot',
+        'Cronograma',
+        'Planificación del curso',
+        'Recursos del curso',
+        'Mi asistencia',
+        'Roles de la clase',
+      ]) {
+        expect(accionMenu(accion), findsOneWidget, reason: 'falta la acción $accion');
+      }
+      // Con un solo curso no se elige curso
+      expect(accionMenu('Curso'), findsNothing);
       // La tutora no ve lo de Gestión ni de la Directiva
       for (final ajena in [
-        'GESTIÓN DE LA SEDE',
+        'Alumnas',
         'Justificativos',
         'Alertas de deserción',
         'Asistencia de tutoras',
         'Calendario de clases',
-        'Exportar',
+        'Exportar reportes',
         'Auditoría',
       ]) {
-        expect(find.widgetWithText(ListTile, ajena), findsNothing, reason: 'la tutora no ve $ajena');
-        expect(find.text(ajena), findsNothing, reason: 'la tutora no ve $ajena');
+        expect(accionMenu(ajena), findsNothing, reason: 'la tutora no ve $ajena');
       }
     });
 
-    testWidgets('cada entrada abre la misma vista que su tarjeta o su Speed Dial', (tester) async {
+    testWidgets('cada acción del menú ☰ abre la misma vista que su tarjeta', (tester) async {
       await abrirShell(tester, SesionesDemo.tutora);
-      await abrirAjustes(tester);
 
-      await abrirYVolver(tester, 'Asistencia', find.text('Guardar Asistencia de la Clase'));
-      await abrirYVolver(tester, 'Ejercicios', barra('Ejercicios'));
-      await abrirYVolver(tester, 'Fotos', barra('Fotos'));
-      await abrirYVolver(tester, 'Mi asistencia', barra('Mi Asistencia'));
-      await abrirYVolver(tester, 'Roles de la clase', barra('Roles del equipo'));
-      await abrirYVolver(tester, 'Recursos del curso', find.text('Google Classroom'));
+      await abrirYVolverMenu(tester, 'Pasar lista', find.text('Guardar Asistencia de la Clase'));
+      await abrirYVolverMenu(tester, 'Ejercicios', barra('Ejercicios'));
+      await abrirYVolverMenu(tester, 'Fotos', barra('Fotos'));
+      await abrirYVolverMenu(tester, 'Mi asistencia', barra('Mi Asistencia'));
+      await abrirYVolverMenu(tester, 'Roles de la clase', barra('Roles del equipo'));
+      await abrirYVolverMenu(tester, 'Recursos del curso', barra('Recursos del curso'));
 
       // El cronograma, en solo lectura
-      await tocar(tester, 'Cronograma');
+      await tocarMenu(tester, 'Cronograma');
       expect(barra('Cronograma'), findsOneWidget);
       expect(find.text('Sesión especial'), findsNothing);
       await tester.pageBack();
       await tester.pumpAndSettle();
 
-      // Podio Kahoot: el mismo aviso que el Speed Dial sin pase de lista
-      await tocar(tester, 'Podio Kahoot');
+      // Podio Kahoot: el mismo aviso de siempre sin pase de lista
+      await tocarMenu(tester, 'Podio Kahoot');
       expect(find.textContaining('Guarda primero el pase de lista'), findsOneWidget);
       await tester.pumpAndSettle(const Duration(seconds: 5));
-      expect(find.text('LA CLASE DE HOY'), findsOneWidget);
     });
 
-    testWidgets('con más de un curso elige el curso desde Ajustes y la entrada se actualiza', (tester) async {
+    testWidgets('con más de un curso elige el curso desde el menú ☰ y la acción se actualiza', (tester) async {
       clase = FakeClaseRepository(
         otrosCursos: [
           const Curso(
@@ -226,34 +290,38 @@ void main() {
         ],
       );
       await abrirShell(tester, SesionesDemo.tutora);
-      await abrirAjustes(tester);
+      await abrirMenu(tester);
 
       // El curso con su sede y, al final, su período (año-semestre)
       final pcb = etiquetaCursoClase(clase.curso);
       expect(pcb, startsWith('Programación Competitiva Básica (Python) · Sede Beauchef · 20'));
-      expect(find.text(pcb), findsOneWidget);
-      await tocar(tester, 'Curso');
+      expect(accionMenu(pcb), findsOneWidget);
+      await tester.tap(accionMenu('Curso'));
+      await tester.pumpAndSettle();
       expect(find.text('Elige el curso'), findsOneWidget);
       await tester.tap(find.text('Desarrollo Web Inicial · Sede Valparaíso · 2026-2'));
       await tester.pumpAndSettle();
-      // La pantalla principal cambió de curso y Ajustes lo muestra sin volver a abrirse
-      expect(find.text('Desarrollo Web Inicial · Sede Valparaíso · 2026-2'), findsOneWidget);
-      expect(find.text(pcb), findsNothing);
+      // La pantalla principal cambió de curso y el menú lo muestra al volver a abrirse
+      await abrirMenu(tester);
+      expect(accionMenu('Desarrollo Web Inicial · Sede Valparaíso · 2026-2'), findsOneWidget);
+      expect(accionMenu(pcb), findsNothing);
     });
 
-    testWidgets('sin conexión la entrada se explica en vez de esconderse', (tester) async {
+    testWidgets('sin conexión la acción se explica en vez de esconderse', (tester) async {
       await abrirShell(tester, SesionesDemo.tutora, conectado: false);
-      await abrirAjustes(tester);
+      await abrirMenu(tester);
+      await tester.tap(accionMenu('Mi curso'));
+      await tester.pumpAndSettle();
 
-      final cronograma = find.ancestor(of: find.text('Cronograma'), matching: find.byType(ListTile));
+      final cronograma = find.ancestor(of: accionMenu('Cronograma'), matching: find.byType(InkWell)).first;
       expect(
         find.descendant(of: cronograma, matching: find.text('Necesita la conexión con la base de datos.')),
         findsOneWidget,
       );
-      await tester.tap(cronograma);
+      await tester.tap(accionMenu('Cronograma'));
       await tester.pumpAndSettle();
       expect(barra('Cronograma'), findsNothing);
-      expect(find.text('MI TRABAJO COMO TUTORA'), findsOneWidget);
+      expect(accionMenu('Mi trabajo como tutora'), findsOneWidget, reason: 'el menú sigue abierto');
     });
   });
 
@@ -263,28 +331,38 @@ void main() {
       justificativos = FakeJustificativosRepository(clase: clase);
     });
 
-    testWidgets('Ajustes llega a la clase, a la gestión de la sede y a exportar reportes y a la auditoría', (tester) async {
+    testWidgets('el inicio conserva sus secciones, Ajustes queda para la cuenta y las acciones están en el menú ☰', (tester) async {
       await abrirShell(tester, SesionesDemo.gestion);
 
-      const entradaDeAccion = {
-        'Ingresar justificativo': 'Ingresar justificativo',
-        'Asignar roles a tutoras': 'Roles de la clase',
-        'Asistencia de tutoras': 'Asistencia de tutoras',
-        'Registrar Kahoot': 'Podio Kahoot',
-        'Fotos': 'Fotos',
-        'Ejercicios': 'Ejercicios',
-        'Asistencia': 'Asistencia',
-      };
-      expect(accionesSpeedDial(tester).toSet(), entradaDeAccion.keys.toSet());
-      // Secciones de la pantalla principal: justificativos, evidencias y alertas
+      // Secciones de siempre en la pantalla principal: justificativos, evidencias y alertas
+      expect(find.byType(FloatingActionButton), findsNothing);
       expect(find.text('Justificativos'), findsOneWidget);
       expect(find.text('Evidencias pendientes (> 48 h)'), findsOneWidget);
       expect(find.text('Alertas de deserción'), findsOneWidget);
 
       await abrirAjustes(tester);
-      enOrden(tester, ['LA CLASE DE HOY', 'GESTIÓN DE LA SEDE', 'MI TRABAJO COMO TUTORA', 'MI PERFIL', 'CUENTA']);
-      for (final entrada in [
-        ...entradaDeAccion.values,
+      enOrden(tester, ['MI PERFIL', 'CUENTA']);
+      ajustesSinAcciones(tester, ['LA CLASE DE HOY', 'GESTIÓN DE LA SEDE', 'Calendario de clases', 'Exportar reportes', 'Auditoría']);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      await abrirMenu(tester);
+      familiasEnOrden(tester, ['La clase de hoy', 'Alumnas', 'Equipo de tutoras', 'Sede y reportes']);
+      for (final familia in ['Alumnas', 'Equipo de tutoras', 'Sede y reportes']) {
+        await tester.scrollUntilVisible(accionMenu(familia), 150, scrollable: find.descendant(of: find.byKey(const ValueKey('menu-acciones')), matching: find.byType(Scrollable)).first);
+        await tester.tap(accionMenu(familia));
+        await tester.pumpAndSettle();
+      }
+      for (final accion in [
+        // Las del ⚡
+        'Ingresar justificativo',
+        'Roles de la clase',
+        'Asistencia de tutoras',
+        'Podio Kahoot',
+        'Fotos',
+        'Ejercicios',
+        'Pasar lista',
+        // Las que estaban en Ajustes
         'Justificativos',
         'Evidencias pendientes (> 48 h)',
         'Alertas de deserción',
@@ -295,9 +373,9 @@ void main() {
         'Mi asistencia',
         'Recursos del curso',
       ]) {
-        expect(find.widgetWithText(ListTile, entrada), findsOneWidget, reason: 'falta la entrada $entrada');
+        expect(accionMenu(accion), findsOneWidget, reason: 'falta la acción $accion');
       }
-      expect(find.text('1 por contactar'), findsOneWidget);
+      expect(accionMenu('1 por contactar'), findsOneWidget);
       // RF-11/RF-12: exportar y consultar auditoría de la sede, sin administrar alumnas.
       for (final ajena in ['Accesos', 'Nómina de alumnas', 'Gestión en todas las sedes']) {
         expect(find.text(ajena), findsNothing, reason: 'Gestión no ve $ajena');
@@ -317,8 +395,7 @@ void main() {
         ],
       );
       await abrirShell(tester, sesion);
-      await abrirAjustes(tester);
-      await tocar(tester, 'Exportar reportes');
+      await tocarMenu(tester, 'Exportar reportes');
       expect(find.text('Elige la sede'), findsOneWidget);
       await tester.tap(find.widgetWithText(SimpleDialogOption, 'Sede San Joaquín'));
       await tester.pumpAndSettle();
@@ -326,23 +403,22 @@ void main() {
       expect(vista.sedeFijaId, 'sede-sj');
     });
 
-    testWidgets('cada entrada abre la misma vista de Gestión', (tester) async {
+    testWidgets('cada acción del menú ☰ abre la misma vista de Gestión', (tester) async {
       await abrirShell(tester, SesionesDemo.gestion);
-      await abrirAjustes(tester);
 
-      await abrirYVolver(tester, 'Asistencia', find.text('Guardar Asistencia de la Clase'));
-      await abrirYVolver(tester, 'Asistencia de tutoras', find.text('Guardar Asistencia de Tutoras'));
-      await abrirYVolver(tester, 'Roles de la clase', barra('Roles de Tutoras'));
-      await abrirYVolver(tester, 'Alertas de deserción', find.text('Florencia Muñoz Tapia'));
-      await abrirYVolver(
+      await abrirYVolverMenu(tester, 'Pasar lista', find.text('Guardar Asistencia de la Clase'));
+      await abrirYVolverMenu(tester, 'Asistencia de tutoras', find.text('Guardar Asistencia de Tutoras'));
+      await abrirYVolverMenu(tester, 'Roles de la clase', barra('Roles de Tutoras'));
+      await abrirYVolverMenu(tester, 'Alertas de deserción', find.text('Florencia Muñoz Tapia'));
+      await abrirYVolverMenu(
         tester,
         'Evidencias pendientes (> 48 h)',
         find.text('Todas las clases realizadas tienen su foto de evidencia.'),
       );
-      await abrirYVolver(tester, 'Calendario de clases', barra('Calendario de clases'));
-      await abrirYVolver(tester, 'Mi asistencia', barra('Mi Asistencia'));
+      await abrirYVolverMenu(tester, 'Calendario de clases', barra('Calendario de clases'));
+      await abrirYVolverMenu(tester, 'Mi asistencia', barra('Mi Asistencia'));
 
-      await tocar(tester, 'Exportar reportes');
+      await tocarMenu(tester, 'Exportar reportes');
       expect(barra('Exportar reportes'), findsOneWidget);
       final vista = tester.widget<DirectorioExportarView>(find.byType(DirectorioExportarView));
       expect(vista.sedeFijaId, SesionesDemo.gestion.sedePrincipal!.id);
@@ -350,14 +426,14 @@ void main() {
       await tester.pageBack();
       await tester.pumpAndSettle();
 
-      await tocar(tester, 'Auditoría');
+      await tocarMenu(tester, 'Auditoría');
       expect(barra('Auditoría'), findsOneWidget);
       expect(tester.widget<DirectorioAuditoriaView>(find.byType(DirectorioAuditoriaView)).soloSedesAsignadas, isTrue);
       await tester.pageBack();
       await tester.pumpAndSettle();
 
       // La bandeja completa, con sus filtros y el botón para ingresar el aviso de una apoderada
-      await tocar(tester, 'Justificativos');
+      await tocarMenu(tester, 'Justificativos');
       expect(barra('Justificativos'), findsOneWidget);
       expect(find.text('Pendientes (0)'), findsOneWidget);
       expect(find.text('Todas las sedes'), findsNothing, reason: 'Gestión ve una sola sede');
@@ -369,7 +445,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // El voluntariado de su sede: puede asignar cursos (RF-1), sin crear/importar/exportar fichas
-      await tocar(tester, 'Voluntariado de la sede');
+      await tocarMenu(tester, 'Voluntariado de la sede');
       expect(barra('Voluntariado'), findsOneWidget);
       for (final accion in ['Carga masiva', 'Nueva voluntaria', 'Exportar']) {
         expect(find.text(accion), findsNothing, reason: 'Gestión no ve $accion en el voluntariado');
@@ -521,6 +597,71 @@ void main() {
       expect(find.byType(SelectorCursoClase), findsOneWidget);
       expect(find.textContaining(etiquetaCursoClase(clase.curso)), findsOneWidget);
       expect(find.textContaining('tutoras con rol'), findsOneWidget);
+    });
+  });
+  group('Menú ☰ de acciones', () {
+    testWidgets('Gestión: familias desplegables, lo pendiente con número, búsqueda y la misma vista', (tester) async {
+      clase = FakeClaseRepository(perfilId: 'perfil-camila');
+      justificativos = FakeJustificativosRepository(clase: clase);
+      await abrirShell(tester, SesionesDemo.gestion);
+
+      // El ☰ muestra el total: el pase de lista de hoy y la alerta de deserción
+      expect(find.byType(FloatingActionButton), findsNothing);
+      expect(find.descendant(of: find.byTooltip('Menú de acciones'), matching: find.text('2')), findsOneWidget);
+
+      await abrirMenu(tester);
+      // Parte abierta la clase de hoy; las demás familias se despliegan al tocarlas
+      for (final familia in ['La clase de hoy', 'Alumnas', 'Equipo de tutoras', 'Sede y reportes']) {
+        expect(accionMenu(familia), findsOneWidget, reason: 'falta la familia $familia');
+      }
+      expect(accionMenu('Pasar lista'), findsOneWidget);
+      expect(accionMenu('Justificativos'), findsNothing);
+      await tester.tap(accionMenu('Alumnas'));
+      await tester.pumpAndSettle();
+      expect(accionMenu('Justificativos'), findsOneWidget);
+      expect(accionMenu('Alertas de deserción'), findsOneWidget);
+      expect(accionMenu('Pasar lista'), findsOneWidget, reason: 'abrir una familia no cierra las otras');
+
+      // Busca sin importar tildes ni mayúsculas, y nombra la familia de cada resultado
+      final buscador = find.descendant(of: find.byKey(const ValueKey('menu-acciones')), matching: find.byType(TextField));
+      await tester.enterText(buscador, 'AUDITORIA');
+      await tester.pumpAndSettle();
+      expect(accionMenu('Auditoría'), findsOneWidget);
+      expect(accionMenu('Sede y reportes'), findsOneWidget);
+      expect(accionMenu('Pasar lista'), findsNothing);
+
+      // Tocar la acción cierra el menú y abre su vista
+      await tester.tap(accionMenu('Auditoría'));
+      await tester.pumpAndSettle();
+      expect(barra('Auditoría'), findsOneWidget);
+      expect(find.byKey(const ValueKey('menu-acciones')), findsNothing);
+    });
+
+    testWidgets('Tutora: su clase, su curso y su trabajo, sin lo de Gestión', (tester) async {
+      await abrirShell(tester, SesionesDemo.tutora);
+      // Solo espera el pase de lista de hoy
+      expect(find.descendant(of: find.byTooltip('Menú de acciones'), matching: find.text('1')), findsOneWidget);
+
+      await abrirMenu(tester);
+      for (final familia in ['Mi curso', 'Mi trabajo como tutora']) {
+        await tester.tap(accionMenu(familia));
+        await tester.pumpAndSettle();
+      }
+      for (final accion in ['Pasar lista', 'Fotos', 'Podio Kahoot', 'Cronograma', 'Mi asistencia', 'Roles de la clase']) {
+        expect(accionMenu(accion), findsOneWidget, reason: 'falta $accion');
+      }
+      for (final ajena in ['Alumnas', 'Justificativos', 'Asistencia de tutoras', 'Exportar reportes']) {
+        expect(accionMenu(ajena), findsNothing, reason: 'la tutora no ve $ajena');
+      }
+
+      await tester.tap(accionMenu('Pasar lista'));
+      await tester.pumpAndSettle();
+      expect(find.text('Guardar Asistencia de la Clase'), findsOneWidget);
+    });
+
+    testWidgets('la Alumna no tiene menú ☰', (tester) async {
+      await abrirShell(tester, SesionesDemo.alumna);
+      expect(find.byTooltip('Menú de acciones'), findsNothing);
     });
   });
 }
