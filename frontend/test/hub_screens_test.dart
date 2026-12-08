@@ -181,7 +181,8 @@ void main() {
       expect(menu.secciones.map((s) => s.titulo), ['La clase de hoy', 'Mi curso', 'Mi trabajo como tutora']);
       final acciones = accionesDelMenu(menu);
       expect(acciones, containsAll(['Pasar lista', 'Ejercicios', 'Fotos', 'Podio Kahoot', 'Mi asistencia', 'Roles de la clase']));
-      for (final ajena in ['Ingresar justificativo', 'Justificativos', 'Asistencia de tutoras', 'Alertas de deserción']) {
+      // (Asistencia de tutoras sí aparece: Daniela estuvo designada en una clase y puede corregirla)
+      for (final ajena in ['Ingresar justificativo', 'Justificativos', 'Alertas de deserción', 'Exportar reportes']) {
         expect(acciones, isNot(contains(ajena)), reason: 'la tutora no tiene $ajena');
       }
       // La clase de hoy aún no tiene su pase de lista: el menú lo cuenta como pendiente
@@ -854,6 +855,8 @@ void main() {
       expect(find.textContaining('0 de 3 tutoras con rol'), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();
+      // El aviso de los roles guardados taparía el botón de guardar de la vista siguiente
+      await cerrarAvisos(tester);
 
       // Asistencia de tutoras: el equipo parte presente y se guarda (US-33)
       await abrirAccion('Asistencia de tutoras');
@@ -887,6 +890,8 @@ void main() {
       expect(find.text('3 Presentes'), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();
+      // El aviso de la corrección taparía los botones de abajo de la vista siguiente
+      await cerrarAvisos(tester);
 
       // Asistencia de alumnas compartida con Tutora (US-13) con historial y corrección (US-15)
       await abrirAccion('Pasar lista');
@@ -910,6 +915,9 @@ void main() {
       expect(find.text('Guardar Asistencia de la Clase'), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();
+
+      // El aviso de la corrección de alumnas dejaría en cola el aviso del podio
+      await cerrarAvisos(tester);
 
       // Podio Kahoot (US-29): sin pase de lista de hoy aún no se registra
       await abrirAccion('Podio Kahoot');

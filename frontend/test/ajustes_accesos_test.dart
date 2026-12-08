@@ -118,8 +118,11 @@ void main() {
   }
 
   // Una acción del menú ☰ (fila con su nombre dentro del menú)
-  Finder accionMenu(String titulo) =>
-      find.descendant(of: find.byKey(const ValueKey('menu-acciones')), matching: find.text(titulo));
+  // (solo los Text: el buscador también muestra el texto que se escribe)
+  Finder accionMenu(String titulo) => find.descendant(
+    of: find.byKey(const ValueKey('menu-acciones')),
+    matching: find.byWidgetPredicate((w) => w is Text && w.data == titulo),
+  );
 
   Finder buscadorMenu() =>
       find.descendant(of: find.byKey(const ValueKey('menu-acciones')), matching: find.byType(TextField));

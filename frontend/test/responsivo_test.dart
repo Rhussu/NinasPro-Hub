@@ -79,6 +79,9 @@ void main() {
             : ['Alumnas', 'Equipo de tutoras', 'Sede y reportes'];
         for (final familia in familias) {
           await tester.scrollUntilVisible(find.text(familia), 120, scrollable: lista);
+          // Que quede entera a la vista antes de tocarla
+          await tester.ensureVisible(find.text(familia));
+          await tester.pumpAndSettle();
           await tester.tap(find.text(familia));
           await tester.pumpAndSettle();
         }
