@@ -5,15 +5,12 @@ import '../../repositories/evidencias_repository.dart';
 
 /// Clases realizadas hace más de 48 horas sin foto de evidencia (US-20).
 
-/// Una clase sin foto y, si alguien tiene el rol que toma la foto, a quién recordarle.
-///
-/// El curso y la sede ya están arriba en el inicio: solo se muestran con
-/// [conCurso], para una clase de otro curso que el elegido.
+/// Una clase sin foto y, si alguien tiene el rol que toma la foto, a quién
+/// recordarle. El curso y la sede ya están arriba, en el selector del inicio.
 class TarjetaEvidenciaPendiente extends StatelessWidget {
   final EvidenciaPendiente evidencia;
-  final bool conCurso;
 
-  const TarjetaEvidenciaPendiente({super.key, required this.evidencia, this.conCurso = false});
+  const TarjetaEvidenciaPendiente({super.key, required this.evidencia});
 
   @override
   Widget build(BuildContext context) {
@@ -38,10 +35,6 @@ class TarjetaEvidenciaPendiente extends StatelessWidget {
               const SizedBox(height: 4),
               Text(e.tema!, style: TextStyle(fontSize: 12, color: secundario)),
             ],
-            if (conCurso) ...[
-              const SizedBox(height: 4),
-              Text('${e.cursoNombre} · ${e.sedeNombre}', style: TextStyle(fontSize: 11.5, color: secundario)),
-            ],
             if (e.tutoras != null) ...[
               const SizedBox(height: 6),
               Text('Recordar a: ${e.tutoras}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
@@ -57,10 +50,7 @@ class TarjetaEvidenciaPendiente extends StatelessWidget {
 class EvidenciasPendientesView extends StatelessWidget {
   final List<EvidenciaPendiente> pendientes;
 
-  /// Si una clase es de otro curso que el elegido arriba (muestra su curso y sede)
-  final bool Function(EvidenciaPendiente)? esDeOtroCurso;
-
-  const EvidenciasPendientesView({super.key, required this.pendientes, this.esDeOtroCurso});
+  const EvidenciasPendientesView({super.key, required this.pendientes});
 
   @override
   Widget build(BuildContext context) {
@@ -76,10 +66,7 @@ class EvidenciasPendientesView extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       itemCount: pendientes.length,
       separatorBuilder: (_, _) => const SizedBox(height: 10),
-      itemBuilder: (_, i) => TarjetaEvidenciaPendiente(
-        evidencia: pendientes[i],
-        conCurso: esDeOtroCurso?.call(pendientes[i]) ?? false,
-      ),
+      itemBuilder: (_, i) => TarjetaEvidenciaPendiente(evidencia: pendientes[i]),
     );
   }
 }
