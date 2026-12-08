@@ -18,6 +18,10 @@ class RolTarea {
   /// Quien tiene este rol en una clase es la tutora designada para pasar la
   /// lista del equipo de tutoras (RF-24, migración 26)
   final bool pasaListaTutoras;
+
+  /// Quien tiene este rol en una clase toma la foto de evidencia: a ella se le
+  /// recuerda la foto pendiente (US-20, migración 20261208000001)
+  final bool tomaFotoEvidencia;
   final bool activo;
 
   const RolTarea({
@@ -28,6 +32,7 @@ class RolTarea {
     this.colorHex = '#8B3295',
     this.esRequerido = false,
     this.pasaListaTutoras = false,
+    this.tomaFotoEvidencia = false,
     this.activo = true,
   });
 
@@ -43,6 +48,7 @@ class RolTarea {
     String? colorHex,
     bool? esRequerido,
     bool? pasaListaTutoras,
+    bool? tomaFotoEvidencia,
     bool? activo,
   }) => RolTarea(
     id: id,
@@ -52,6 +58,7 @@ class RolTarea {
     colorHex: colorHex ?? this.colorHex,
     esRequerido: esRequerido ?? this.esRequerido,
     pasaListaTutoras: pasaListaTutoras ?? this.pasaListaTutoras,
+    tomaFotoEvidencia: tomaFotoEvidencia ?? this.tomaFotoEvidencia,
     activo: activo ?? this.activo,
   );
 }
@@ -140,6 +147,7 @@ class MapeoRoles {
     colorHex: f['color_hex'] as String? ?? '#8B3295',
     esRequerido: f['es_requerido'] == true,
     pasaListaTutoras: f['pasa_lista_tutoras'] == true,
+    tomaFotoEvidencia: f['toma_foto_evidencia'] == true,
     activo: f['activo'] != false,
   );
 
@@ -149,6 +157,7 @@ class MapeoRoles {
     'color_hex': r.colorHex,
     'es_requerido': r.esRequerido,
     'pasa_lista_tutoras': r.pasaListaTutoras,
+    'toma_foto_evidencia': r.tomaFotoEvidencia,
     'activo': r.activo,
   };
 

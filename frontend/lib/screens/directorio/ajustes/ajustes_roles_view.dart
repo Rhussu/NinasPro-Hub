@@ -142,6 +142,14 @@ class _AjustesRolesViewState extends State<AjustesRolesView> {
                           child: Icon(Icons.groups_rounded, size: 16, color: NinasProColors.success700),
                         ),
                       ],
+                      // US-20: a quien tenga este rol se le recuerda la foto pendiente
+                      if (r.tomaFotoEvidencia) ...[
+                        const SizedBox(width: 6),
+                        const Tooltip(
+                          message: 'Toma la foto de evidencia',
+                          child: Icon(Icons.photo_camera_rounded, size: 16, color: NinasProColors.accent700),
+                        ),
+                      ],
                     ],
                   )),
                   DataCell(ConstrainedBox(
@@ -209,6 +217,7 @@ class _DialogoRolState extends State<_DialogoRol> {
   late String _colorHex = widget.rol?.colorHex ?? _colores.first;
   late bool _esRequerido = widget.rol?.esRequerido ?? false;
   late bool _pasaListaTutoras = widget.rol?.pasaListaTutoras ?? false;
+  late bool _tomaFotoEvidencia = widget.rol?.tomaFotoEvidencia ?? false;
   bool _guardando = false;
   String? _error;
 
@@ -244,6 +253,7 @@ class _DialogoRolState extends State<_DialogoRol> {
       colorHex: _colorHex,
       esRequerido: _esRequerido,
       pasaListaTutoras: _pasaListaTutoras,
+      tomaFotoEvidencia: _tomaFotoEvidencia,
     );
     final error = widget.rol == null
         ? (await widget.repository.crearRol(rol)).error
@@ -308,6 +318,15 @@ class _DialogoRolState extends State<_DialogoRol> {
                 subtitle: const Text('Quien lo tenga en la clase registra la asistencia del equipo'),
                 value: _pasaListaTutoras,
                 onChanged: (v) => setState(() => _pasaListaTutoras = v),
+              ),
+              // US-20: a quien tenga este rol en la clase se le recuerda la foto pendiente
+              SwitchListTile(
+                key: const Key('rol_toma_foto'),
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Toma la foto de evidencia'),
+                subtitle: const Text('Si la foto queda pendiente, Gestión ve a quién recordársela'),
+                value: _tomaFotoEvidencia,
+                onChanged: (v) => setState(() => _tomaFotoEvidencia = v),
               ),
               const SizedBox(height: 4),
               const Text('Color', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),

@@ -686,14 +686,23 @@ void main() {
       expect(find.text('Google Classroom'), findsOneWidget);
       expect(find.text('Juez Virtual'), findsOneWidget);
 
-      // Evidencias pendientes tras 48 horas, con las tutoras a quienes recordar (US-20)
+      // Evidencias pendientes tras 48 horas, con quien toma la foto (US-20): la
+      // tarjeta muestra la clase y no cuánto tiempo lleva sin foto
       expect(find.text('Evidencias pendientes (> 48 h)'), findsOneWidget);
-      expect(find.text('Hace 3 días'), findsOneWidget);
+      expect(find.text('Clase #2 · 07/11/2026'), findsOneWidget);
+      expect(find.text('Hace 3 días'), findsNothing);
       expect(find.text('Recordar a: Daniela Valenzuela Castro'), findsOneWidget);
 
       // Bandeja de justificativos con filtros (US-37)
       expect(find.text('Justificativos'), findsOneWidget);
       expect(find.text('Pendientes (1)'), findsOneWidget);
+      // La tarjeta no repite el curso; el mensaje se despliega al tocarlo
+      expect(find.textContaining('Programación Competitiva Básica (Python)\nMotivo'), findsNothing);
+      expect(find.text('"Control médico"'), findsNothing);
+      await Scrollable.ensureVisible(tester.element(find.text('Mensaje de justificación')), alignment: 0.5);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Mensaje de justificación'));
+      await tester.pumpAndSettle();
       expect(find.text('"Control médico"'), findsOneWidget);
       await tester.tap(find.text('Evaluar Justificativo'));
       await tester.pumpAndSettle();
@@ -727,7 +736,16 @@ void main() {
       await cerrarAvisos(tester);
       expect(find.text('Alertas de deserción'), findsOneWidget);
       expect(find.textContaining('3 inasistencias seguidas sin justificar (última: Clase #3'), findsOneWidget);
+      // La nota metodológica es un texto flotante que aparece al tocar la (i) (US-40 E3)
+      expect(find.textContaining('herramienta de acompañamiento'), findsNothing);
+      await Scrollable.ensureVisible(tester.element(find.byKey(const Key('alertas_info'))), alignment: 0.5);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('alertas_info')));
+      await tester.pumpAndSettle();
       expect(find.textContaining('herramienta de acompañamiento'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 11));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('herramienta de acompañamiento'), findsNothing);
       expect(find.text('+56 9 7654 3210'), findsOneWidget);
       // Al centro de la pantalla, lejos del botón de acciones rápidas
       await Scrollable.ensureVisible(tester.element(find.text('Registrar contacto')), alignment: 0.5);

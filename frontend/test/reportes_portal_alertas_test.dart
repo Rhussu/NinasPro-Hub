@@ -470,7 +470,11 @@ void main() {
         ),
       );
 
+      await tester.tap(find.byKey(const Key('alertas_info')));
+      await tester.pumpAndSettle();
       expect(find.textContaining('herramienta de acompañamiento'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 11));
+      await tester.pumpAndSettle();
       expect(find.text('Florencia Muñoz Tapia'), findsOneWidget);
       expect(find.text('Renata Ibáñez Cortés'), findsOneWidget);
       expect(find.text('Ignacia Muñoz'), findsNothing);
