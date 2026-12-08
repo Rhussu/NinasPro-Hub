@@ -8,6 +8,7 @@ import 'package:ninas_pro_hub/config/ninaspro_theme.dart';
 import 'package:ninas_pro_hub/repositories/alertas_repository.dart';
 import 'package:ninas_pro_hub/repositories/portal_repository.dart';
 import 'package:ninas_pro_hub/repositories/roles_repository.dart';
+import 'package:ninas_pro_hub/screens/ajustes/accesos_rol.dart';
 import 'package:ninas_pro_hub/screens/alumna/portal_alumna_screen.dart';
 import 'package:ninas_pro_hub/screens/gestion/consentimientos_pendientes_view.dart';
 import 'package:ninas_pro_hub/screens/gestion/gestion_mobile_screen.dart';
@@ -21,6 +22,7 @@ import 'fakes/fake_evidencias_repository.dart';
 import 'fakes/fake_justificativos_repository.dart';
 import 'fakes/fake_portal_repository.dart';
 import 'fakes/fake_roles_repository.dart';
+import 'menu_acciones_helpers.dart';
 
 /// Migración 26: pendientes de consentimiento para Gestión (RF-4 E1), historial
 /// del portal de la alumna (RF-14 A4, E2, E3) y tutora designada para la
@@ -135,6 +137,7 @@ void main() {
       final clase = FakeClaseRepository(perfilId: 'perfil-camila');
       addTearDown(clase.cerrar);
       final alertas = FakeAlertasRepository(consentimientos: [FakeAlertasRepository.consentimientoDemo()]);
+      final menu = RegistroAccesos();
       await abrir(
         tester,
         GestionMobileScreen(
@@ -144,10 +147,14 @@ void main() {
           evidencias: FakeEvidenciasRepository(),
           roles: FakeRolesRepository(perfilId: 'perfil-camila'),
           alertas: alertas,
+          accesos: menu,
         ),
         tamano: const Size(420, 3200),
       );
       expect(find.text('Consentimientos pendientes'), findsOneWidget);
+      // El menú ☰ también la cuenta, en la familia Alumnas
+      final alumnas = menu.secciones.firstWhere((s) => s.titulo == 'Alumnas');
+      expect(alumnas.accesos.firstWhere((a) => a.titulo == 'Consentimientos pendientes').pendientes, 1);
       expect(find.text('Josefa Pérez Rojas'), findsOneWidget);
 
       await tester.tap(find.text('Ver los pendientes'));
@@ -288,14 +295,13 @@ void main() {
       final clase = FakeClaseRepository();
       addTearDown(clase.cerrar);
       final roles = FakeRolesRepository()..asignar('clase-4', 'perfil-daniela', ['rol-foto']);
-      await abrir(tester, TutoraMobileScreen(clase: clase, sesion: SesionesDemo.tutora, roles: roles));
+      final menu = RegistroAccesos();
+      await abrir(tester, TutoraMobileScreen(clase: clase, sesion: SesionesDemo.tutora, roles: roles, accesos: menu));
 
       expect(find.byKey(const ValueKey('tarjeta-lista-tutoras')), findsOneWidget);
-      await tester.tap(find.byTooltip('Acciones rápidas'));
-      await tester.pumpAndSettle();
-      expect(find.byTooltip('Asistencia de tutoras'), findsOneWidget);
-      await tester.tap(find.byTooltip('Cerrar acciones rápidas'));
-      await tester.pumpAndSettle();
+      // En el menú ☰, dentro de la clase de hoy
+      final claseDeHoy = menu.secciones.firstWhere((s) => s.titulo == 'La clase de hoy');
+      expect(claseDeHoy.accesos.map((a) => a.titulo), contains('Asistencia de tutoras'));
 
       await tester.tap(find.text('Hoy pasas la lista de tutoras'));
       await tester.pumpAndSettle();
@@ -320,12 +326,11 @@ void main() {
       final clase = FakeClaseRepository();
       addTearDown(clase.cerrar);
       final roles = FakeRolesRepository()..asignar('clase-4', 'perfil-daniela', ['rol-presentar']);
-      await abrir(tester, TutoraMobileScreen(clase: clase, sesion: SesionesDemo.tutora, roles: roles));
+      final menu = RegistroAccesos();
+      await abrir(tester, TutoraMobileScreen(clase: clase, sesion: SesionesDemo.tutora, roles: roles, accesos: menu));
 
       expect(find.byKey(const ValueKey('tarjeta-lista-tutoras')), findsNothing);
-      await tester.tap(find.byTooltip('Acciones rápidas'));
-      await tester.pumpAndSettle();
-      expect(find.byTooltip('Asistencia de tutoras'), findsNothing);
+      expect(accionesDelMenu(menu), isNot(contains('Asistencia de tutoras')));
     });
 
     test('un rol nuevo conserva si pasa la lista de tutoras', () async {

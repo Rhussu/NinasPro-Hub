@@ -28,7 +28,14 @@ Cada comentario se resume en una fila y termina en una de estas decisiones:
 
 | ID | Fecha | Fuente | Perfil | RF / US | Comentario (resumen) | Tipo | Prioridad | Decisión | Vínculo |
 |---|---|---|---|---|---|---|---|---|---|
-| | | | | | *Aún no hay sesiones registradas.* | | | | |
+| FB-01 | 2026-12-07 | OBS | T01 | RF-7, RF-24 | Las acciones no deberían estar en Ajustes: pide un menú general donde estén las distintas cosas. | mejora | alta | Menú ☰ de acciones por familia en la barra superior (Gestión y Tutora), con las acciones del ⚡ y las que estaban en Ajustes. Ajustes queda solo para el perfil, la apariencia y la cuenta. | README «Menú ☰ y Ajustes» |
+| FB-02 | 2026-12-07 | OBS | T01 | RF-7 | Aparece mucha información de golpe en el inicio; debería estar más organizada. | mejora | media | En parte: las acciones salieron del inicio y de Ajustes al menú ☰. El equipo decidió mantener la información del inicio como está; reorganizarla queda para otra iteración. | Backlog |
+| FB-03 | 2026-12-07 | OBS | T01 | US-37 | El botón *Eliminar* del justificativo, en el inicio, se puede apretar sin querer. | defecto | media | Pendiente: el inicio se mantiene. *Eliminar* ya pide confirmación; falta decidir si se separa de *Evaluar justificativo*. | Backlog |
+| FB-04 | 2026-12-07 | OBS | T02 | RNF-U-3 | Bonita y bien, pero estrecha para un celular por cómo está compuesta: el texto se corta. Parece más pensada para escritorio. | mejora | media | En parte: el menú ☰ usa filas de ancho completo con el texto en varias líneas. Falta revisar en 360 px las pantallas donde se corta el texto. | Por revisar en la próxima sesión |
+| FB-05 | 2026-12-07 | OBS | T02 | — | No le costó encontrar las funciones. | — | baja | Sin acción: comentario positivo. | — |
+| FB-06 | 2026-12-07 | OBS | T03 | RF-7 | Bonita; los contenedores se ajustan bien y están resumidos, pero hay mucha información que podría desplegarse solo si se necesita. | mejora | media | En parte: las familias del menú ☰ se despliegan al tocarlas. La información del inicio se mantiene (ver FB-02). | README «Menú ☰ y Ajustes» |
+| FB-07 | 2026-12-07 | OBS | T03 | US-37 | Confundió la sección de justificativos del inicio con un lugar para adjuntar justificativos. | mejora | media | En parte: *Ingresar justificativo* es ahora una acción con nombre en el menú ☰ (*Alumnas*). Falta aclarar el título de la sección del inicio. | Backlog |
+| FB-08 | 2026-12-07 | OBS | T03 | RNF-U-1 | El rayito (⚡) no dice qué hace y una se pierde: pide agregarle palabras. | mejora | alta | Se reemplazó el ⚡ por el menú ☰, donde cada acción tiene ícono, nombre y para qué sirve. | README «Menú ☰ y Ajustes» |
 
 **Columnas:**
 - **Tipo:** `defecto`, `mejora`, `duda` o `desvío`.

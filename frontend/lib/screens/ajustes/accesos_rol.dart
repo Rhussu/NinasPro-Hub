@@ -4,15 +4,15 @@ import 'package:flutter/material.dart';
 
 import '../../widgets/ninaspro_ajustes.dart';
 
-/// Ajustes como acceso a todo lo de cada perfil (PR 8).
+/// Ajustes y el menú ☰ como acceso a todo lo de cada perfil (PR 8).
 ///
-/// La pantalla principal de cada rol es un resumen con accesos rápidos
-/// (tarjetas y Speed Dial). Para que Ajustes llegue a todo lo que el rol puede
-/// ver o hacer sin copiar pantallas, cada pantalla principal registra en
-/// [RegistroAccesos] las mismas acciones que usan sus tarjetas y su Speed Dial,
-/// y Ajustes las dibuja con [AjustesAccesos].
+/// La pantalla principal de cada rol es un resumen con sus tarjetas. Para que
+/// el menú ☰ de acciones (Gestión y Tutora) y Ajustes lleguen a todo lo que el
+/// rol puede ver o hacer sin copiar pantallas, cada pantalla principal registra
+/// en [RegistroAccesos] sus acciones agrupadas por familia; el menú las dibuja
+/// con `MenuAcciones` y Ajustes con [AjustesAccesos].
 
-/// Una entrada de Ajustes que abre una vista del rol.
+/// Una entrada del menú ☰ y de Ajustes que abre una vista del rol.
 @immutable
 class AccesoRol {
   final IconData icono;
@@ -23,22 +23,33 @@ class AccesoRol {
   final FutureOr<void> Function()? abrir;
   final String sinConexion;
 
+  /// Cuántas cosas esperan en esta vista (justificativos por aprobar, alertas…);
+  /// el menú ☰ las muestra con un número
+  final int pendientes;
+
   const AccesoRol({
     required this.icono,
     required this.titulo,
     this.subtitulo,
     this.abrir,
     this.sinConexion = 'Necesita la conexión con la base de datos.',
+    this.pendientes = 0,
   });
 }
 
-/// Grupo de entradas con su título (ej. "La clase de hoy")
+/// Familia de acciones con su título (ej. "La clase de hoy")
 @immutable
 class SeccionAccesos {
   final String titulo;
   final List<AccesoRol> accesos;
 
-  const SeccionAccesos(this.titulo, this.accesos);
+  /// Ícono y resumen de la familia en el menú ☰
+  final IconData? icono;
+  final String? resumen;
+
+  const SeccionAccesos(this.titulo, this.accesos, {this.icono, this.resumen});
+
+  int get pendientes => accesos.fold(0, (total, a) => total + a.pendientes);
 }
 
 typedef ConstructorAccesos = List<SeccionAccesos> Function();
@@ -51,6 +62,9 @@ class RegistroAccesos extends ChangeNotifier {
   ConstructorAccesos? _constructor;
 
   List<SeccionAccesos> get secciones => _constructor?.call() ?? const [];
+
+  /// Todo lo que espera en las vistas del rol: el número junto al ☰
+  int get pendientes => secciones.fold(0, (total, s) => total + s.pendientes);
 
   void registrar(ConstructorAccesos constructor) => _constructor = constructor;
 
