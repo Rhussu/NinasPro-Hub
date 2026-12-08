@@ -37,8 +37,7 @@ class TarjetaAlertaDesercion extends StatelessWidget {
   /// Abre el registro del contacto; null en una alerta ya atendida
   final VoidCallback? onRegistrarContacto;
 
-  /// Muestra el curso y la sede: solo si la alerta es de otro curso que el
-  /// elegido arriba, o si la lista mezcla sedes (la Directiva ve todas)
+  /// Muestra el curso y la sede: solo si la lista mezcla sedes (la Directiva ve todas)
   final bool conCurso;
 
   const TarjetaAlertaDesercion({super.key, required this.alerta, this.onRegistrarContacto, this.conCurso = false});
@@ -286,16 +285,7 @@ class AlertasDesercionView extends StatefulWidget {
   /// Desde el inicio de Gestión: solo las alertas del curso elegido arriba
   final bool Function(String? instanciaId)? delCurso;
 
-  /// Si una alerta es de otro curso que el elegido (su tarjeta muestra curso y sede)
-  final bool Function(String? instanciaId)? esDeOtroCurso;
-
-  const AlertasDesercionView({
-    super.key,
-    required this.repository,
-    this.alCambiar,
-    this.delCurso,
-    this.esDeOtroCurso,
-  });
+  const AlertasDesercionView({super.key, required this.repository, this.alCambiar, this.delCurso});
 
   @override
   State<AlertasDesercionView> createState() => _AlertasDesercionViewState();
@@ -430,7 +420,7 @@ class _AlertasDesercionViewState extends State<AlertasDesercionView> {
                 child: TarjetaAlertaDesercion(
                   alerta: a,
                   onRegistrarContacto: a.atendida ? null : () => _registrarContacto(a),
-                  conCurso: mezclaSedes || (widget.esDeOtroCurso?.call(a.instanciaId) ?? false),
+                  conCurso: mezclaSedes,
                 ),
               ),
         ],

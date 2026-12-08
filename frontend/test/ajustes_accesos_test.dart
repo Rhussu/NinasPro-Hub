@@ -228,14 +228,17 @@ void main() {
       await abrirShell(tester, SesionesDemo.tutora);
       await abrirAjustes(tester);
 
-      expect(find.text('Programación Competitiva Básica (Python) · Sede Beauchef'), findsOneWidget);
+      // El curso con su sede y, al final, su período (año-semestre)
+      final pcb = etiquetaCursoClase(clase.curso);
+      expect(pcb, startsWith('Programación Competitiva Básica (Python) · Sede Beauchef · 20'));
+      expect(find.text(pcb), findsOneWidget);
       await tocar(tester, 'Curso');
       expect(find.text('Elige el curso'), findsOneWidget);
-      await tester.tap(find.text('Desarrollo Web Inicial · Sede Valparaíso'));
+      await tester.tap(find.text('Desarrollo Web Inicial · Sede Valparaíso · 2026-2'));
       await tester.pumpAndSettle();
       // La pantalla principal cambió de curso y Ajustes lo muestra sin volver a abrirse
-      expect(find.text('Desarrollo Web Inicial · Sede Valparaíso'), findsOneWidget);
-      expect(find.text('Programación Competitiva Básica (Python) · Sede Beauchef'), findsNothing);
+      expect(find.text('Desarrollo Web Inicial · Sede Valparaíso · 2026-2'), findsOneWidget);
+      expect(find.text(pcb), findsNothing);
     });
 
     testWidgets('sin conexión la entrada se explica en vez de esconderse', (tester) async {
@@ -516,7 +519,7 @@ void main() {
 
       await tocar(tester, 'Roles de la clase');
       expect(find.byType(SelectorCursoClase), findsOneWidget);
-      expect(find.textContaining('Programación Competitiva Básica (Python) · Sede Beauchef'), findsOneWidget);
+      expect(find.textContaining(etiquetaCursoClase(clase.curso)), findsOneWidget);
       expect(find.textContaining('tutoras con rol'), findsOneWidget);
     });
   });

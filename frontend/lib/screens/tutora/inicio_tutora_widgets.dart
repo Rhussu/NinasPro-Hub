@@ -104,8 +104,14 @@ class AvisoErrorClase extends StatelessWidget {
   }
 }
 
-/// 'PCB · Sede Beauchef · Sección B': el curso con su sede (y su sección paralela)
-String etiquetaCursoClase(Curso c) => '${c.nombre} · ${c.sedeNombre}${c.seccion > 1 ? ' · Sección ${c.seccionLetra}' : ''}';
+/// 'PCB · Sede Beauchef · Sección B · 2026-2': el curso con su sede, su sección
+/// paralela y, al final, su período (año-semestre) para distinguir cursos del mismo nombre
+String etiquetaCursoClase(Curso c) => [
+  c.nombre,
+  c.sedeNombre,
+  if (c.seccion > 1) 'Sección ${c.seccionLetra}',
+  if (c.anio > 0) '${c.anio}-${c.semestre}',
+].join(' · ');
 
 /// Selector del curso cuando la usuaria opera más de uno
 class SelectorCursoClase extends StatelessWidget {
