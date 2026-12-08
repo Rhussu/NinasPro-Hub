@@ -1,5 +1,5 @@
 BEGIN;
-SELECT plan(11);
+SELECT plan(13);
 
 -- =============================================================================
 -- Invitación por correo (RF-2). La Edge Function invitar-cuenta crea la cuenta
@@ -39,11 +39,12 @@ LANGUAGE sql AS $$
   VALUES ('00000000-0000-0000-0000-000000000000', p_id, 'authenticated', 'authenticated', p_correo, 'hash', now());
 $$;
 
--- Cuenta creada por inviteUserByEmail: sin contraseña ni correo confirmado
+-- Cuenta creada por inviteUserByEmail: sin contraseña ni correo confirmado,
+-- con el token del enlace pendiente de canje
 CREATE OR REPLACE FUNCTION pg_temp.invitar(p_id uuid, p_correo text) RETURNS void
 LANGUAGE sql AS $$
-  INSERT INTO auth.users (instance_id, id, aud, role, email, encrypted_password, invited_at)
-  VALUES ('00000000-0000-0000-0000-000000000000', p_id, 'authenticated', 'authenticated', p_correo, '', now());
+  INSERT INTO auth.users (instance_id, id, aud, role, email, encrypted_password, invited_at, confirmation_token)
+  VALUES ('00000000-0000-0000-0000-000000000000', p_id, 'authenticated', 'authenticated', p_correo, '', now(), 'token-' || p_id);
 $$;
 
 CREATE OR REPLACE FUNCTION pg_temp.sin_activar() RETURNS SETOF uuid
@@ -114,8 +115,18 @@ SELECT throws_ok(
 -- =============================================================================
 -- 3. Abrir el enlace y crear la contraseña
 -- =============================================================================
+-- Lo que hace Auth al canjear el enlace: borra el token y pone una contraseña
+-- al azar en la misma escritura, y después confirma el correo
 SELECT pg_temp.como_sistema();
+UPDATE auth.users SET encrypted_password = 'al-azar', confirmation_token = '' WHERE id = '79000000-0000-0000-0000-000000000002';
 UPDATE auth.users SET email_confirmed_at = now() WHERE id = '79000000-0000-0000-0000-000000000002';
+
+SELECT pg_temp.actuar_como('79000000-0000-0000-0000-000000000002');
+SELECT is(public.estado_mi_cuenta() ->> 'contrasena_pendiente', 'true',
+  'tras canjear el enlace sigue pendiente aunque Auth le puso una contraseña al azar');
+SELECT is_empty('SELECT user_id FROM public.contrasenas_pendientes',
+  'nadie lee directo las contraseñas pendientes');
+
 SELECT pg_temp.actuar_como('99000000-0000-0000-0000-00000000000d', 'aal2');
 SELECT is(
   (SELECT enlace_abierto FROM public.invitaciones_sin_activar() WHERE autorizacion_id = 'f9e00000-0000-0000-0000-000000000004'),

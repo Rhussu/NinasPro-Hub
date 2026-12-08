@@ -9,19 +9,65 @@
 -- autorización está vigente, y crear_perfil_desde_autorizacion crea el perfil
 -- y marca la autorización como usada, igual que en "Primera vez".
 --
--- La cuenta invitada todavía no tiene contraseña:
+-- La cuenta invitada todavía no tiene contraseña. Ojo: al canjear el enlace,
+-- Auth (v2.19x) le asigna una contraseña al azar en la misma escritura que
+-- borra el token de la invitación, así que "sin contraseña" no basta: el canje
+-- se anota en contrasenas_pendientes hasta que la persona cree la suya.
 --   - estado_mi_cuenta() lo informa para que la app pida crearla al abrir el
 --     enlace (o al volver a abrir la app con esa sesión).
 --   - invitaciones_sin_activar() lista las autorizaciones cuya cuenta aún no
 --     define su contraseña, para mostrarlas en "Accesos" y reenviar el correo.
 -- =============================================================================
 
--- La cuenta se creó por invitación y todavía no define su contraseña
+-- -----------------------------------------------------------------------------
+-- 1. CONTRASEÑAS PENDIENTES: canjeó el enlace y aún no crea su contraseña
+-- -----------------------------------------------------------------------------
+CREATE TABLE public.contrasenas_pendientes (
+  user_id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+  enlace_canjeado_en TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now())
+);
+
+-- Sin políticas: solo la leen las funciones del sistema
+ALTER TABLE public.contrasenas_pendientes ENABLE ROW LEVEL SECURITY;
+
+-- Canje del enlace: el token de la invitación pasa a vacío antes de confirmar
+-- el correo (Auth pone ahí mismo una contraseña al azar que nadie conoce).
+-- Cualquier cambio de contraseña posterior es el de la persona: termina.
+CREATE OR REPLACE FUNCTION public.seguir_invitacion()
+RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
+AS $$
+BEGIN
+  IF NEW.invited_at IS NOT NULL
+     AND OLD.email_confirmed_at IS NULL
+     AND coalesce(OLD.confirmation_token, '') <> ''
+     AND coalesce(NEW.confirmation_token, '') = '' THEN
+    INSERT INTO public.contrasenas_pendientes (user_id)
+    VALUES (NEW.id)
+    ON CONFLICT (user_id) DO UPDATE SET enlace_canjeado_en = excluded.enlace_canjeado_en;
+  ELSIF NEW.encrypted_password IS DISTINCT FROM OLD.encrypted_password THEN
+    DELETE FROM public.contrasenas_pendientes WHERE user_id = NEW.id;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER on_auth_user_invitacion
+  AFTER UPDATE OF confirmation_token, encrypted_password ON auth.users
+  FOR EACH ROW EXECUTE FUNCTION public.seguir_invitacion();
+
+-- -----------------------------------------------------------------------------
+-- 2. ESTADO DE LA CUENTA E INVITACIONES SIN ACTIVAR
+-- -----------------------------------------------------------------------------
+-- La cuenta se creó por invitación y todavía no define su contraseña: aún no
+-- canjea el enlace (sin contraseña) o lo canjeó y no la ha creado
 CREATE OR REPLACE FUNCTION public.cuenta_sin_contrasena(p_user auth.users)
 RETURNS boolean
-LANGUAGE sql IMMUTABLE SET search_path = ''
+LANGUAGE sql STABLE SET search_path = ''
 AS $$
-  SELECT p_user.invited_at IS NOT NULL AND coalesce(p_user.encrypted_password, '') = '';
+  SELECT p_user.invited_at IS NOT NULL
+    AND (coalesce(p_user.encrypted_password, '') = ''
+         OR EXISTS (SELECT 1 FROM public.contrasenas_pendientes cp WHERE cp.user_id = p_user.id));
 $$;
 
 REVOKE EXECUTE ON FUNCTION public.cuenta_sin_contrasena(auth.users) FROM anon, authenticated, public;
