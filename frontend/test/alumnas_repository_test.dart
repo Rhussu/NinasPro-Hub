@@ -157,8 +157,10 @@ void main() {
       expect(pedidos.single.url.queryParameters['sede_id'], 'eq.sede-a');
     });
 
-    test('la ficha combina la alumna y sus inscripciones', () async {
-      final repo = crear((r) => r.url.path.endsWith('/alumnas')
+    test('la ficha registra la consulta y combina la alumna con sus inscripciones', () async {
+      final repo = crear((r) => r.url.path.endsWith('/rpc/registrar_consulta_ficha')
+          ? ok({'registrada': true})
+          : r.url.path.endsWith('/alumnas')
           ? ok({
               'id': 'alumna-1',
               'rut': '22.341.890-2',
@@ -171,8 +173,17 @@ void main() {
           : ok([filaNomina]));
       final ficha = await repo.ficha('alumna-1');
       expect(ficha!.inscripciones.single.cursoCodigo, 'PCB');
-      expect(pedidos.first.url.queryParameters['select'], contains('apoderados!alumnas_apoderado_id_fkey'));
+      // RF-12: la consulta queda en la bitácora antes de leer los datos
+      expect(pedidos.first.url.path, '/rest/v1/rpc/registrar_consulta_ficha');
+      expect(jsonDecode(pedidos.first.body), {'p_alumna_id': 'alumna-1'});
+      expect(pedidos[1].url.queryParameters['select'], contains('apoderados!alumnas_apoderado_id_fkey'));
       expect(pedidos.last.url.queryParameters['alumna_id'], 'eq.alumna-1');
+    });
+
+    test('sin permiso para ver la ficha no se leen sus datos', () async {
+      final repo = crear((_) => error(403, '42501', 'No tienes permiso para ver la ficha de esta alumna.'));
+      expect(await repo.ficha('alumna-9'), isNull);
+      expect(pedidos.single.url.path, '/rest/v1/rpc/registrar_consulta_ficha');
     });
 
     test('la revisión llama a la RPC sin guardar y envía las resoluciones y pendientes', () async {

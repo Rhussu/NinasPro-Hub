@@ -35,18 +35,20 @@ Future<void> main() async {
     return;
   }
 
+  // Las fotos comparten la cola sin conexión de la clase (RF-9 E1)
+  final claseRepository = SupabaseClaseRepository.enNavegador(Supabase.instance.client);
+
+  // Los enlaces de confirmación, recuperación e invitación vuelven a esta misma app
+  final redirectTo = kIsWeb ? '${Uri.base.origin}${Uri.base.path}' : null;
+
   runApp(NinasProApp(
-    authService: SupabaseAuthService(
-      Supabase.instance.client,
-      // Los enlaces de confirmación y recuperación vuelven a esta misma app
-      redirectTo: kIsWeb ? '${Uri.base.origin}${Uri.base.path}' : null,
-    ),
-    accesosRepository: SupabaseAccesosRepository(Supabase.instance.client),
+    authService: SupabaseAuthService(Supabase.instance.client, redirectTo: redirectTo),
+    accesosRepository: SupabaseAccesosRepository(Supabase.instance.client, redirectTo: redirectTo),
     catalogoRepository: SupabaseCatalogoRepository(Supabase.instance.client),
     alumnasRepository: SupabaseAlumnasRepository(Supabase.instance.client),
-    claseRepository: SupabaseClaseRepository.enNavegador(Supabase.instance.client),
+    claseRepository: claseRepository,
     justificativosRepository: SupabaseJustificativosRepository(Supabase.instance.client),
-    evidenciasRepository: SupabaseEvidenciasRepository(Supabase.instance.client),
+    evidenciasRepository: SupabaseEvidenciasRepository(Supabase.instance.client, cola: claseRepository.cola),
     voluntariadoRepository: SupabaseVoluntariadoRepository(Supabase.instance.client),
     rolesRepository: SupabaseRolesRepository(Supabase.instance.client),
     reportesRepository: SupabaseReportesRepository(Supabase.instance.client),

@@ -121,6 +121,7 @@ class _DirectorioAuditoriaViewState extends State<DirectorioAuditoriaView> {
         TipoEventoAuditoria.modificacion => TonoChip.advertencia,
         TipoEventoAuditoria.exportacion => TonoChip.info,
         TipoEventoAuditoria.descargaArchivo => TonoChip.info,
+        TipoEventoAuditoria.consulta => TonoChip.exito,
         TipoEventoAuditoria.accesoDenegado => TonoChip.error,
         TipoEventoAuditoria.seguridad => TonoChip.neutro,
       };

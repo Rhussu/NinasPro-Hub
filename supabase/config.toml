@@ -247,7 +247,8 @@ otp_expiry = 3600
 # Plantillas propias. La activación lleva un enlace con token_hash que la app canjea con
 # verifyOTP (funciona aunque se abra en otro dispositivo, sin el code_verifier de PKCE).
 # La recuperación lleva un código de otp_length dígitos ({{ .Token }}) que se ingresa
-# en la misma pantalla donde se pidió.
+# en la misma pantalla donde se pidió. La invitación (RF-2, Edge Function invitar-cuenta)
+# lleva un enlace con token_hash y type=invite; dura lo mismo que otp_expiry.
 [auth.email.template.confirmation]
 subject = "Activa tu cuenta de NiñasPro Hub"
 content_path = "./supabase/templates/confirmacion.html"
@@ -255,6 +256,10 @@ content_path = "./supabase/templates/confirmacion.html"
 [auth.email.template.recovery]
 subject = "Recupera tu contraseña de NiñasPro Hub"
 content_path = "./supabase/templates/recuperacion.html"
+
+[auth.email.template.invite]
+subject = "Te invitaron a NiñasPro Hub"
+content_path = "./supabase/templates/invitacion.html"
 
 # Uncomment to customize notification email template
 # [auth.email.notification.password_changed]
@@ -425,3 +430,7 @@ enabled = true
 # formatted with uppercase keywords, indent 2, max width 180, trailing commas,
 # and column/key alignment. Set to "null" to emit raw, unformatted SQL.
 # format_options = "{\"keywordCase\":\"upper\",\"indent\":2,\"maxWidth\":180,\"commaStyle\":\"trailing\"}"
+
+# Invitación por correo (RF-2): exige la sesión de quien invita
+[functions.invitar-cuenta]
+verify_jwt = true

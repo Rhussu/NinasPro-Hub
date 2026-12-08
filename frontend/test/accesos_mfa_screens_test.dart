@@ -26,6 +26,8 @@ AutorizacionCorreo _autorizacion({
   RolUsuario rol = RolUsuario.tutora,
   DateTime? expiraEn,
   DateTime? usadoEn,
+  bool sinActivar = false,
+  bool enlaceAbierto = false,
 }) =>
     AutorizacionCorreo(
       id: id,
@@ -35,6 +37,8 @@ AutorizacionCorreo _autorizacion({
       sedeNombre: 'Sede Beauchef',
       expiraEn: expiraEn ?? DateTime.now().add(const Duration(days: 10)),
       usadoEn: usadoEn,
+      sinActivar: sinActivar,
+      enlaceAbierto: enlaceAbierto,
     );
 
 void main() {
@@ -154,7 +158,9 @@ void main() {
       expect(s.rol, RolUsuario.tutora);
       expect(s.sedeId, 'sede-b');
       expect(s.rut, '12.345.678-5');
-      expect(find.textContaining('ya puede crear su cuenta'), findsOneWidget);
+      expect(find.text('✅ Enviamos una invitación a nueva.tutora@ninaspro.cl. El enlace sirve una sola vez; '
+          'si vence, puedes reenviarla desde esta lista.'), findsOneWidget);
+      expect(find.text('Invitación enviada, sin activar'), findsOneWidget);
       expect(find.text('Persona 1'), findsOneWidget);
       expect(find.text('Nueva Tutora'), findsOneWidget);
     });
@@ -173,6 +179,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(repo.revocadas, ['1']);
       expect(find.text('Aún no hay correos autorizados.'), findsOneWidget);
+      ScaffoldMessenger.of(tester.element(find.byType(AccesosView))).clearSnackBars();
 
       await tester.tap(find.text('Autorizar correo'));
       await tester.pumpAndSettle();
@@ -190,11 +197,44 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Sede Beauchef').last);
       await tester.pumpAndSettle();
+      // El correo de la invitación no sale: igual queda autorizada para "Primera vez"
+      repo.invitacionFalla = true;
       await tester.tap(find.text('Autorizar'));
       await tester.pumpAndSettle();
 
       expect(repo.solicitudes.single.rol, RolUsuario.equipoGestion);
       expect(repo.solicitudes.single.esLiderSede, isTrue);
+      expect(find.textContaining('pero no pudimos enviar la invitación'), findsOneWidget);
+      expect(find.text('Pendiente'), findsOneWidget);
+    });
+
+    testWidgets('una invitación sin activar se reenvía, salvo que ya haya abierto el enlace (RF-2)', (tester) async {
+      tester.view.physicalSize = const Size(1200, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final repo = FakeAccesosRepository(lista: [
+        _autorizacion(id: '1', correo: 'invitada@ninaspro.cl', usadoEn: DateTime(2026, 11, 2), sinActivar: true),
+        _autorizacion(
+          id: '2',
+          correo: 'abrio@ninaspro.cl',
+          usadoEn: DateTime(2026, 11, 2),
+          sinActivar: true,
+          enlaceAbierto: true,
+        ),
+      ]);
+      await tester.pumpWidget(_app(Scaffold(body: AccesosView(repository: repo, sesion: SesionesDemo.directiva))));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Invitación enviada, sin activar'), findsNWidgets(2));
+      expect(find.textContaining('Abrió el enlace y falta su contraseña'), findsOneWidget);
+      // La invitación ya creó la cuenta: no se revoca desde aquí
+      expect(find.byTooltip('Revocar acceso de invitada@ninaspro.cl'), findsNothing);
+      expect(find.byTooltip('Reenviar invitación a abrio@ninaspro.cl'), findsNothing);
+
+      await tester.tap(find.byTooltip('Reenviar invitación a invitada@ninaspro.cl'));
+      await tester.pumpAndSettle();
+      expect(repo.reenviadas, ['1']);
+      expect(find.text('📧 Reenviamos la invitación a invitada@ninaspro.cl.'), findsOneWidget);
     });
 
     testWidgets('sin alumnas pendientes lo explica en el formulario', (tester) async {

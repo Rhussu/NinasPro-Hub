@@ -50,6 +50,67 @@ void main() {
     await conexion.close();
   });
 
+  test('las fotos usan su propio envío y suben después de la asistencia (RF-9 E1)', () async {
+    final fotos = <String>[];
+    var asistenciaAntes = false;
+    cola.registrarEnvio('foto_evidencia', (o) async {
+      if (!conectado) throw Exception('Sin conexión');
+      asistenciaAntes = recibidas.isNotEmpty;
+      fotos.add(o.clave);
+      return null;
+    });
+    conectado = false;
+    await cola.guardar(
+      OperacionPendiente(
+        clave: 'foto:clase-4:1',
+        tipo: 'foto_evidencia',
+        datos: const {},
+        guardadoEn: DateTime.now().toUtc(),
+        perfilId: perfil,
+        prioridad: 3,
+      ),
+    );
+    await cola.guardar(op('asistencia'));
+    expect((await cola.pendientesDe('foto:clase-4:')).single.clave, 'foto:clase-4:1');
+    expect(await cola.pendientesDe('foto:clase-9:'), isEmpty);
+
+    conectado = true;
+    await cola.sincronizar();
+    expect(fotos, ['foto:clase-4:1']);
+    expect(asistenciaAntes, isTrue);
+    expect(recibidas.single.clave, 'asistencia');
+    expect(cola.cambiosPendientes.value, 0);
+  });
+
+  test('cada tipo puede tener su propio tiempo máximo de envío', () async {
+    final lenta = ColaSincronizacion(
+      base: databaseFactoryMemory.openDatabase('cola_test_${_base++}'),
+      enviar: (_) => Future.delayed(const Duration(milliseconds: 80), () => null),
+      perfilActual: () => perfil,
+      tiempoMaximoEnvio: const Duration(milliseconds: 20),
+      intervaloReintento: const Duration(hours: 1),
+    );
+    lenta.registrarEnvio(
+      'foto_evidencia',
+      (_) => Future.delayed(const Duration(milliseconds: 80), () => null),
+      tiempoMaximo: const Duration(seconds: 5),
+    );
+    final foto = await lenta.guardar(
+      OperacionPendiente(
+        clave: 'foto:clase-4:1',
+        tipo: 'foto_evidencia',
+        datos: const {},
+        guardadoEn: DateTime.now().toUtc(),
+        perfilId: perfil,
+      ),
+    );
+    final lista = await lenta.guardar(op('lista'));
+    await lenta.cerrar();
+
+    expect(foto.guardado, isTrue);
+    expect(lista.pendiente, isTrue);
+  });
+
   test('con conexión el guardado sube al instante y devuelve el aviso de la nube', () async {
     final r = await cola.guardar(op('a', datos: {'aviso': '1 justificada se mantiene.'}));
 

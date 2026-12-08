@@ -3,13 +3,17 @@ import 'package:flutter/material.dart';
 import '../../services/auth_service.dart';
 import 'acceso_screen.dart';
 
-/// Formulario de contraseña nueva, después de verificar el código del correo.
-/// Al guardarla la cuenta se desbloquea y recién ahí se entra a la app (US-05, US-06).
+/// Formulario de contraseña nueva, después de verificar el código del correo
+/// o de abrir la invitación (RF-2). Al guardarla la cuenta se desbloquea y
+/// recién ahí se entra a la app (US-05, US-06).
 class NuevaContrasenaScreen extends StatefulWidget {
   final AuthService authService;
   final String? correo;
 
-  const NuevaContrasenaScreen({super.key, required this.authService, this.correo});
+  /// Llegó por la invitación: crea su primera contraseña
+  final bool invitacion;
+
+  const NuevaContrasenaScreen({super.key, required this.authService, this.correo, this.invitacion = false});
 
   @override
   State<NuevaContrasenaScreen> createState() => _NuevaContrasenaScreenState();
@@ -59,7 +63,10 @@ class _NuevaContrasenaScreenState extends State<NuevaContrasenaScreen> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       const EncabezadoAcceso(tamanoMascota: 80),
-                      const Text('Crea tu contraseña nueva', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+                      Text(
+                        widget.invitacion ? 'Crea tu contraseña para entrar' : 'Crea tu contraseña nueva',
+                        style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+                      ),
                       const SizedBox(height: 6),
                       Text(
                         '${widget.correo == null ? '' : 'Cuenta: ${widget.correo}. '}'

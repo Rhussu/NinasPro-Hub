@@ -320,6 +320,23 @@ void main() {
       expect(find.text('RESPALDO INTERNO'), findsOneWidget);
       await cerrarAvisos(tester);
 
+      // Sin conexión la foto queda en el celular y se sube sola al volver internet (RF-9 E1)
+      evidencias.sinConexion = true;
+      await tester.tap(find.text('Agregar Foto de Evidencia'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Subir foto'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('la foto quedó guardada en tu celular'), findsOneWidget);
+      expect(evidencias.sinSubir, hasLength(1));
+      expect(find.text('3 fotos de esta clase'), findsOneWidget);
+      expect(find.text('PENDIENTE DE SUBIR'), findsOneWidget);
+      await cerrarAvisos(tester);
+      evidencias.sincronizar();
+      await tester.pumpAndSettle();
+      expect(find.text('PENDIENTE DE SUBIR'), findsNothing);
+      expect(find.text('3 fotos de esta clase'), findsOneWidget);
+      expect(evidencias.fotosPorClase['clase-4'], hasLength(3));
+
       // Una foto que el navegador no puede leer se informa
       compresion.comprimirFoto = (original) async => null;
       await tester.tap(find.text('Agregar Foto de Evidencia'));

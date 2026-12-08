@@ -119,6 +119,9 @@ class ColaSincronizacion implements FuenteSincronizacion {
   bool _otraVuelta = false;
   bool _cerrada = false;
 
+  /// Envíos que otros repositorios registran para sus propios tipos (ej. fotos)
+  final _envios = <String, (EnviarOperacion, Duration?)>{};
+
   /// Rechazos y avisos de las operaciones que alguien espera con [guardar]
   final _esperando = <String>{};
   final _rechazos = <String, String>{};
@@ -152,6 +155,14 @@ class ColaSincronizacion implements FuenteSincronizacion {
   @override
   ValueListenable<String?> get ultimoRechazo => _ultimoRechazo;
 
+  /// Cuenta con la sesión abierta, dueña de lo que se guarda ahora
+  String? get perfilActual => _perfilActual();
+
+  /// Sube las operaciones de [tipo] con [enviar] en vez del envío por defecto.
+  /// [tiempoMaximo] reemplaza a [tiempoMaximoEnvio] (una foto tarda más que una lista).
+  void registrarEnvio(String tipo, EnviarOperacion enviar, {Duration? tiempoMaximo}) =>
+      _envios[tipo] = (enviar, tiempoMaximo);
+
   String _id(OperacionPendiente op) => '${op.perfilId}|${op.clave}';
 
   /// Guarda la operación en el dispositivo e intenta subirla de inmediato
@@ -184,6 +195,12 @@ class ColaSincronizacion implements FuenteSincronizacion {
     final fila = await _store.record('$perfil|$clave').get(await _base);
     return fila == null ? null : OperacionPendiente.fromJson(fila);
   }
+
+  /// Operaciones de la usuaria actual que aún no se suben y cuya clave empieza con [prefijoClave]
+  Future<List<OperacionPendiente>> pendientesDe(String prefijoClave) async => [
+    for (final op in await _deLaUsuaria(await _base))
+      if (op.clave.startsWith(prefijoClave)) op,
+  ];
 
   /// Sube los pendientes de la usuaria actual. Si ya hay una subida en curso,
   /// la espera y repite la vuelta para incluir lo que llegó mientras tanto.
@@ -231,7 +248,8 @@ class ColaSincronizacion implements FuenteSincronizacion {
       if (_cerrada) return;
       final id = _id(op);
       try {
-        final aviso = await _enviar(op).timeout(tiempoMaximoEnvio);
+        final envio = _envios[op.tipo];
+        final aviso = await (envio?.$1 ?? _enviar)(op).timeout(envio?.$2 ?? tiempoMaximoEnvio);
         if (aviso != null && _esperando.contains(id)) _avisos[id] = aviso;
         await _quitarSiNoCambio(db, op);
       } on RechazoServidorException catch (e) {
