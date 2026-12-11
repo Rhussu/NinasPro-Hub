@@ -69,7 +69,7 @@ SELECT is_empty($$ SELECT 1 FROM public.alumnas $$, 'Sin el segundo factor la Di
 SELECT is(public.estado_mi_cuenta() ->> 'mfa_requerida', 'true', 'La app sabe que debe pedir el segundo factor');
 SELECT is(public.estado_mi_cuenta() ->> 'mfa_inscrita', 'false', 'La app sabe que aún no inscribe un autenticador');
 SELECT is(
-  public.autorizar_correo('acc.sin.mfa@ninaspro.cl', 'tutora', 'a6000000-0000-0000-0000-00000000000a', NULL, '23.333.333-3', 'Sin', 'MFA') ->> 'code',
+  public.autorizar_correo('acc.sin.mfa@ninaspro.cl', 'tutora', 'a6000000-0000-0000-0000-00000000000a', NULL, '23.333.333-6', 'Sin', 'MFA') ->> 'code',
   '42501',
   'Sin el segundo factor la Directiva no puede autorizar correos'
 );
@@ -93,7 +93,7 @@ SELECT is(public.estado_mi_cuenta() ->> 'mfa_requerida', 'false', 'A Gestión no
 -- =============================================================================
 SELECT pg_temp.actuar_como('d6000000-0000-0000-0000-000000000001', 'aal2');
 SELECT is(
-  public.autorizar_correo(' Acc.Nueva.Tutora@NinasPro.cl ', 'tutora', 'a6000000-0000-0000-0000-00000000000a', NULL, '24.444.444-4', 'Nueva', 'Tutora') ->> 'correo',
+  public.autorizar_correo(' Acc.Nueva.Tutora@NinasPro.cl ', 'tutora', 'a6000000-0000-0000-0000-00000000000a', NULL, '24.444.444-K', 'Nueva', 'Tutora') ->> 'correo',
   'acc.nueva.tutora@ninaspro.cl',
   'La Directiva autoriza a una tutora y el correo se normaliza'
 );
@@ -103,23 +103,23 @@ SELECT is(
   'La autorización registra quién la dio'
 );
 SELECT lives_ok(
-  $$ SELECT public.autorizar_correo('acc.lider.a@ninaspro.cl', 'equipo_gestion', 'a6000000-0000-0000-0000-00000000000a', NULL, '25.555.555-5', 'Líder', 'Sede', true) $$,
+  $$ SELECT public.autorizar_correo('acc.lider.a@ninaspro.cl', 'equipo_gestion', 'a6000000-0000-0000-0000-00000000000a', NULL, '25.555.555-3', 'Líder', 'Sede', true) $$,
   'La Directiva autoriza a una líder de sede'
 );
 SELECT throws_ok(
-  $$ SELECT public.autorizar_correo('acc.voluntaria@gmail.com', 'tutora', 'a6000000-0000-0000-0000-00000000000a', NULL, '26.666.666-6', 'Ana', 'Pérez') $$,
+  $$ SELECT public.autorizar_correo('acc.voluntaria@gmail.com', 'tutora', 'a6000000-0000-0000-0000-00000000000a', NULL, '26.666.666-7', 'Ana', 'Pérez') $$,
   'P0001',
   'El voluntariado usa su correo institucional @ninaspro.cl.',
   'El voluntariado debe usar correo institucional'
 );
 SELECT throws_ok(
-  $$ SELECT public.autorizar_correo('acc.nueva.tutora@ninaspro.cl', 'tutora', 'a6000000-0000-0000-0000-00000000000a', NULL, '27.777.777-7', 'Otra', 'Vez') $$,
+  $$ SELECT public.autorizar_correo('acc.nueva.tutora@ninaspro.cl', 'tutora', 'a6000000-0000-0000-0000-00000000000a', NULL, '27.777.777-0', 'Otra', 'Vez') $$,
   'P0001',
-  'El correo acc.nueva.tutora@ninaspro.cl ya tiene una autorización pendiente.',
+  'El correo acc.nueva.tutora@ninaspro.cl ya tiene una autorización pendiente: envíale la invitación desde la lista de Accesos.',
   'Un correo no puede tener dos autorizaciones pendientes'
 );
 SELECT throws_ok(
-  $$ SELECT public.autorizar_correo('acc.gestion.a@ninaspro.cl', 'tutora', 'a6000000-0000-0000-0000-00000000000a', NULL, '28.888.888-8', 'Ya', 'Existe') $$,
+  $$ SELECT public.autorizar_correo('acc.gestion.a@ninaspro.cl', 'tutora', 'a6000000-0000-0000-0000-00000000000a', NULL, '28.888.888-4', 'Ya', 'Existe') $$,
   'P0001',
   'Ya existe una cuenta con el correo acc.gestion.a@ninaspro.cl.',
   'No se autoriza un correo que ya tiene cuenta'
@@ -165,7 +165,7 @@ SELECT is_empty(
 );
 SELECT is_empty($$ SELECT 1 FROM public.correos_autorizados $$, 'Gestión no ve los correos autorizados');
 SELECT is(
-  public.autorizar_correo('acc.intrusa@ninaspro.cl', 'tutora', 'a6000000-0000-0000-0000-00000000000a', NULL, '30.111.111-1', 'Intrusa', 'Tutora') ->> 'code',
+  public.autorizar_correo('acc.intrusa@ninaspro.cl', 'tutora', 'a6000000-0000-0000-0000-00000000000a', NULL, '30.111.111-8', 'Intrusa', 'Tutora') ->> 'code',
   '42501',
   'Gestión no puede autorizar cuentas de voluntariado (US-04 escenario 3)'
 );

@@ -38,7 +38,8 @@ Para cada criterio se buscó la prueba que lo verifica **tal como está escrito*
 | Criterio | Prueba | Estado | Observación |
 |---|---|---|---|
 | Gestión de la sede A intenta crear una cuenta de tutora, de Gestión o de comunicación: se rechaza y se registra | pgTAP 06 «Gestión no puede autorizar cuentas de voluntariado» + «El intento de Gestión queda en la auditoría» | ✅ | |
-| Gestión crea la cuenta de una alumna de su sede: la alumna recibe la invitación por correo | pgTAP 04 y 06: Gestión recibe 42501 | ⚠️ | Desde la migración 14 las cuentas de alumnas las autoriza solo la Directiva. La prueba de pgTAP 04 decía lo contrario y pasaba por un falso positivo (DEF-09, ya corregido). La invitación por correo es tarea de Walter (RF-2). Que Gestión cree las cuentas está en la lista de Nati. |
+| Gestión crea la cuenta de una alumna de su sede: la alumna recibe la invitación por correo | pgTAP 04, 06 y 25: Gestión recibe 42501 al autorizar y al invitar | ⚠️ | Decidido el 2026-12-11: Accesos (autorizar e invitar) es solo de la Directiva, también para las alumnas. Se quitó de Gestión la entrada «Accesos de alumnas» y la migración 28 dejó `invitaciones_sin_activar` solo para la Directiva. La prueba de pgTAP 04 pasaba por un falso positivo (DEF-09, ya corregido). Queda como desvío por validar con la contraparte. |
+| La invitación por correo llega también a quienes entran por las cargas masivas | pgTAP 25 «Se puede invitar la autorización que dejó la carga…» | ✅ | Migración 28: en Accesos, las autorizaciones pendientes (de Accesos o de las cargas) tienen «Enviar invitación». Autorizar a una tutora o a Gestión desde Accesos crea su ficha en Voluntariado. |
 | Bloqueo tras 3 intentos fallidos (TC-03) | pgTAP 05, 06 | 🟡 | Pasa en local. En Supabase Cloud (plan Free) no se puede activar el hook (DEF-07). |
 
 ## RF-3 · Nómina
@@ -134,6 +135,6 @@ Para cada criterio se buscó la prueba que lo verifica **tal como está escrito*
 
 ## Desvíos para validar con la contraparte (lista de Nati)
 
-1. **RF-2:** las cuentas de alumnas las autoriza la Directiva, no Gestión.
+1. **RF-2:** las cuentas de alumnas las autoriza e invita la Directiva, no Gestión (decidido el 2026-12-11 por el equipo; falta validarlo con la contraparte).
 2. **RF-24 E2:** el «historial» de la lista anterior es la auditoría, que solo ve la Directiva.
 3. **RF-4 E1:** Gestión ve los pendientes y el contacto de la apoderada, pero la autorización la registra la Directiva. Hay que confirmar que esa separación de roles se mantiene.

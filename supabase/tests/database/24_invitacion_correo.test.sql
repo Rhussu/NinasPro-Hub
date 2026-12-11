@@ -7,7 +7,7 @@ SELECT plan(13);
 -- hasta que la persona abre el enlace y la crea.
 --   - estado_mi_cuenta() avisa la contraseña pendiente para que la app la pida.
 --   - invitaciones_sin_activar() lista solo lo que cada quien administra:
---     la Directiva todo; Gestión, las alumnas de su sede; el resto, nada.
+--     solo la Directiva (Accesos es suyo, migración 28); el resto, nada.
 --
 -- Datos: sede A con Gestión y una tutora con cuenta normal; una tutora y una
 -- alumna de la sede A invitadas y sin activar.
@@ -93,9 +93,8 @@ SELECT is(
   'mientras no abra el enlace, la invitación se puede reenviar');
 
 SELECT pg_temp.actuar_como('99000000-0000-0000-0000-00000000000a');
-SELECT set_eq('SELECT pg_temp.sin_activar()',
-  ARRAY['f9e00000-0000-0000-0000-000000000005']::uuid[],
-  'Gestión ve solo las alumnas invitadas de su sede');
+SELECT is_empty('SELECT pg_temp.sin_activar()',
+  'Gestión no ve invitaciones: Accesos es solo de la Directiva');
 
 SELECT pg_temp.actuar_como('79000000-0000-0000-0000-000000000001');
 SELECT is_empty('SELECT pg_temp.sin_activar()', 'una tutora no ve invitaciones');

@@ -114,7 +114,8 @@ class _DirectorioAlumnasViewState extends State<DirectorioAlumnasView> {
     mostrarAviso(
       context,
       '✅ ${r.inscritas} ${r.inscritas == 1 ? 'alumna inscrita' : 'alumnas inscritas'}'
-      '${r.pendientes == 0 ? '' : ' · ${r.pendientes} filas quedaron en Conflictos de importación'}.',
+      '${r.pendientes == 0 ? '' : ' · ${r.pendientes} filas quedaron en Conflictos de importación'}. '
+      'Las que tienen correo quedaron autorizadas: envíales la invitación desde Ajustes → Accesos.',
     );
     _cargarDatos();
   }

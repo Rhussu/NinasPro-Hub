@@ -166,8 +166,9 @@ abstract class AccesosRepository {
   /// Revoca una autorización que aún no se usa
   Future<ResultadoAcceso> revocar(String id);
 
-  /// Vuelve a enviar la invitación de una cuenta que aún no se activa
-  Future<ResultadoAcceso> reenviarInvitacion(String id);
+  /// Envía la invitación de una autorización pendiente (también de las cargas
+  /// masivas) o la reenvía si el enlace aún no se abre
+  Future<ResultadoAcceso> enviarInvitacion(String id);
 }
 
 const _mensajeErrorAccesos = 'No pudimos completar la operación. Revisa tu conexión e inténtalo nuevamente.';
@@ -257,11 +258,11 @@ class SupabaseAccesosRepository implements AccesosRepository {
   }
 
   @override
-  Future<ResultadoAcceso> reenviarInvitacion(String id) async {
+  Future<ResultadoAcceso> enviarInvitacion(String id) async {
     try {
       await _client.functions.invoke(
         _funcionInvitar,
-        body: {'accion': 'reenviar', 'redirect_to': redirectTo, 'autorizacion_id': id},
+        body: {'accion': 'enviar', 'redirect_to': redirectTo, 'autorizacion_id': id},
       );
       return const ResultadoAcceso.ok();
     } on FunctionException catch (e) {
