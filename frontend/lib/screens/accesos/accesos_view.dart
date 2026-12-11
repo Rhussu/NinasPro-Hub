@@ -14,6 +14,8 @@ import '../directorio/directorio_widgets.dart';
 /// las gestiona la Directiva, no el Equipo de Gestión). Al autorizar se envía una invitación
 /// por correo con un enlace de un solo uso para crear la contraseña (RF-2); si el correo no
 /// sale, la persona igual puede crear su cuenta desde "Primera vez: crear mi cuenta".
+/// Autorizar a una tutora o a Gestión crea su ficha en Voluntariado. Las autorizaciones
+/// pendientes, también las de las cargas masivas, se invitan desde la lista.
 class AccesosView extends StatefulWidget {
   final AccesosRepository repository;
   final SesionUsuario sesion;
@@ -60,11 +62,8 @@ class _AccesosViewState extends State<AccesosView> {
   Future<void> _autorizar() async {
     final nueva = await showDialog<AutorizacionCorreo>(
       context: context,
-      builder: (_) => DialogoAutorizarCorreo(
-        repository: widget.repository,
-        soloAlumnas: widget.sesion.rol != RolUsuario.directorio,
-    ),
-  );
+      builder: (_) => DialogoAutorizarCorreo(repository: widget.repository),
+    );
     if (nueva == null || !mounted) return;
     mostrarAviso(
       context,
@@ -77,10 +76,19 @@ class _AccesosViewState extends State<AccesosView> {
     _cargar();
   }
 
-  Future<void> _reenviar(AutorizacionCorreo a) async {
-    final r = await widget.repository.reenviarInvitacion(a.id);
+  Future<void> _invitar(AutorizacionCorreo a) async {
+    final reenvio = a.estado() == EstadoAutorizacion.invitada;
+    final r = await widget.repository.enviarInvitacion(a.id);
     if (!mounted) return;
-    mostrarAviso(context, r.ok ? '📧 Reenviamos la invitación a ${a.correo}.' : r.error!, error: !r.ok);
+    mostrarAviso(
+      context,
+      r.ok
+          ? (reenvio
+                ? '📧 Reenviamos la invitación a ${a.correo}.'
+                : '✅ Enviamos una invitación a ${a.correo}. El enlace sirve una sola vez.')
+          : r.error!,
+      error: !r.ok,
+    );
     if (r.ok) _cargar();
   }
 
@@ -107,7 +115,9 @@ class _AccesosViewState extends State<AccesosView> {
   bool _puedeRevocar(AutorizacionCorreo a) =>
       a.estado() == EstadoAutorizacion.pendiente || a.estado() == EstadoAutorizacion.vencida;
 
-  bool _puedeReenviar(AutorizacionCorreo a) => a.estado() == EstadoAutorizacion.invitada && !a.enlaceAbierto;
+  /// Pendiente (de Accesos o de una carga masiva): se envía; invitada sin abrir: se reenvía
+  bool _puedeInvitar(AutorizacionCorreo a) =>
+      a.estado() == EstadoAutorizacion.pendiente || (a.estado() == EstadoAutorizacion.invitada && !a.enlaceAbierto);
 
   @override
   Widget build(BuildContext context) {
@@ -141,7 +151,7 @@ class _AccesosViewState extends State<AccesosView> {
               _TarjetaAutorizacion(
                 autorizacion: a,
                 onRevocar: _puedeRevocar(a) ? () => _revocar(a) : null,
-                onReenviar: _puedeReenviar(a) ? () => _reenviar(a) : null,
+                onInvitar: _puedeInvitar(a) ? () => _invitar(a) : null,
               ),
         ],
       ),
@@ -172,9 +182,9 @@ class _Mensaje extends StatelessWidget {
 class _TarjetaAutorizacion extends StatelessWidget {
   final AutorizacionCorreo autorizacion;
   final VoidCallback? onRevocar;
-  final VoidCallback? onReenviar;
+  final VoidCallback? onInvitar;
 
-  const _TarjetaAutorizacion({required this.autorizacion, this.onRevocar, this.onReenviar});
+  const _TarjetaAutorizacion({required this.autorizacion, this.onRevocar, this.onInvitar});
 
   @override
   Widget build(BuildContext context) {
@@ -215,20 +225,21 @@ class _TarjetaAutorizacion extends StatelessWidget {
               ),
             ),
             DirectorioChip(etiqueta, tono: tono),
-            if (onReenviar != null)
+            if (onInvitar != null)
               IconButton(
-                tooltip: 'Reenviar invitación a ${a.correo}',
+                tooltip: a.estado() == EstadoAutorizacion.invitada
+                    ? 'Reenviar invitación a ${a.correo}'
+                    : 'Enviar invitación a ${a.correo}',
                 icon: const Icon(Icons.forward_to_inbox_rounded, size: 20),
-                onPressed: onReenviar,
-              )
-            else if (onRevocar != null)
+                onPressed: onInvitar,
+              ),
+            if (onRevocar != null)
               IconButton(
                 tooltip: 'Revocar acceso de ${a.correo}',
                 icon: const Icon(Icons.block_rounded, size: 20),
                 onPressed: onRevocar,
-              )
-            else
-              const SizedBox(width: 8),
+              ),
+            if (onInvitar == null && onRevocar == null) const SizedBox(width: 8),
           ],
         ),
       ),
@@ -240,14 +251,7 @@ class _TarjetaAutorizacion extends StatelessWidget {
 class DialogoAutorizarCorreo extends StatefulWidget {
   final AccesosRepository repository;
 
-  /// La Directiva elige el rol; Gestión solo autoriza alumnas
-  final bool soloAlumnas;
-
-  const DialogoAutorizarCorreo({
-    super.key,
-    required this.repository,
-    this.soloAlumnas = false,
-  });
+  const DialogoAutorizarCorreo({super.key, required this.repository});
 
   @override
   State<DialogoAutorizarCorreo> createState() => _DialogoAutorizarCorreoState();
@@ -275,10 +279,9 @@ class _DialogoAutorizarCorreoState extends State<DialogoAutorizarCorreo> {
 
   @override
   void initState() {
-   super.initState();
-    if (widget.soloAlumnas) _rol = RolUsuario.alumna;
+    super.initState();
     _cargarOpciones();
-    }
+  }
 
   @override
   void dispose() {
@@ -367,8 +370,7 @@ class _DialogoAutorizarCorreoState extends State<DialogoAutorizarCorreo> {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (!widget.soloAlumnas)
-                        Padding(
+                      Padding(
                           padding: const EdgeInsets.only(bottom: 14),
                           child: DropdownButtonFormField<RolUsuario>(
                             initialValue: _rol,
@@ -382,6 +384,14 @@ class _DialogoAutorizarCorreoState extends State<DialogoAutorizarCorreo> {
                               _rol = r ?? _rol;
                               _esLider = false;
                             }),
+                          ),
+                        ),
+                      if (_rol == RolUsuario.tutora || _rol == RolUsuario.equipoGestion)
+                        const Padding(
+                          padding: EdgeInsets.only(bottom: 14),
+                          child: Text(
+                            'Se crea su ficha en Voluntariado con estos datos.',
+                            style: TextStyle(fontSize: 13),
                           ),
                         ),
                       if (_esAlumna) ..._camposAlumna() else ..._camposVoluntariado(),

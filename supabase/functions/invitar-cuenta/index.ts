@@ -6,7 +6,9 @@
 // correo, que necesita la clave de servicio (auth.admin.inviteUserByEmail).
 //
 // POST { accion: "invitar", redirect_to, autorizacion: { p_correo, p_rol, ... } }
-// POST { accion: "reenviar", redirect_to, autorizacion_id }
+// POST { accion: "enviar" | "reenviar", redirect_to, autorizacion_id }
+//   Envía la invitación de una autorización pendiente (de Accesos o de una carga
+//   masiva) o la reenvía si el enlace aún no se abre: correo_para_invitar decide.
 // 200 { autorizacion_id, invitacion_enviada, aviso? } · error { code, message }
 
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
@@ -36,7 +38,8 @@ function error(code: string, message: string, status: number): Response {
 function errorRpc(e: { code?: string; message?: string }): Response {
   const code = e.code ?? "";
   if (code === "42501") return error(code, e.message ?? "No tienes permiso.", 403);
-  if (code === "P0001") return error(code, e.message ?? "Revisa los datos.", 400);
+  // 22023: validaciones de las RPC del voluntariado (la ficha que crea Accesos)
+  if (code === "P0001" || code === "22023") return error("P0001", e.message ?? "Revisa los datos.", 400);
   return error(code || "500", "No pudimos completar la operación. Inténtalo nuevamente.", 500);
 }
 
@@ -71,27 +74,16 @@ Deno.serve(async (req) => {
   });
   const redirectTo = typeof cuerpo.redirect_to === "string" ? cuerpo.redirect_to : undefined;
 
-  if (cuerpo.accion === "reenviar") {
+  if (cuerpo.accion === "enviar" || cuerpo.accion === "reenviar") {
     const id = cuerpo.autorizacion_id;
     if (typeof id !== "string") return error("400", "Falta la autorización.", 400);
-    const { data: fila } = await usuaria.from("correos_autorizados").select("id, correo").eq("id", id).maybeSingle();
-    const { data: sinActivar, error: e } = await usuaria.rpc("invitaciones_sin_activar");
+    // Pendiente y vigente, o invitada sin abrir; sin permiso, 403 auditado
+    const { data, error: e } = await usuaria.rpc("correo_para_invitar", { p_autorizacion_id: id });
     if (e) return errorRpc(e);
-    const invitacion = (sinActivar as { autorizacion_id: string; enlace_abierto: boolean }[] | null)?.find(
-      (i) => i.autorizacion_id === id,
-    );
-    if (!fila || !invitacion) {
-      return error("P0001", "Esta cuenta ya está activa o no tienes permiso para reenviar su invitación.", 400);
-    }
-    if (invitacion.enlace_abierto) {
-      return error(
-        "P0001",
-        'Ya abrió la invitación. Para crear su contraseña puede usar "¿Olvidaste tu contraseña?" con su correo.',
-        400,
-      );
-    }
-    const enviada = await invitar(admin, fila.correo, redirectTo);
-    if (!enviada) return error("500", "No pudimos reenviar la invitación. Inténtalo más tarde.", 502);
+    const destino = data as { correo?: string; code?: string; message?: string };
+    if (destino.code || !destino.correo) return errorRpc(destino);
+    const enviada = await invitar(admin, destino.correo, redirectTo);
+    if (!enviada) return error("500", "No pudimos enviar la invitación. Inténtalo más tarde.", 502);
     return responder({ autorizacion_id: id, invitacion_enviada: true });
   }
 

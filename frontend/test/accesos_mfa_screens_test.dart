@@ -237,6 +237,40 @@ void main() {
       expect(find.text('📧 Reenviamos la invitación a invitada@ninaspro.cl.'), findsOneWidget);
     });
 
+    testWidgets('una autorización pendiente (de Accesos o de una carga) se invita y se puede revocar (RF-2)', (tester) async {
+      tester.view.physicalSize = const Size(1200, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final repo = FakeAccesosRepository(lista: [
+        _autorizacion(id: '1', correo: 'carga@ninaspro.cl'),
+        _autorizacion(id: '2', correo: 'vencida@ninaspro.cl', expiraEn: DateTime(2026, 1, 1)),
+      ]);
+      await tester.pumpWidget(_app(Scaffold(body: AccesosView(repository: repo, sesion: SesionesDemo.directiva))));
+      await tester.pumpAndSettle();
+
+      expect(find.byTooltip('Revocar acceso de carga@ninaspro.cl'), findsOneWidget);
+      // Una vencida no se invita: se renueva o se revoca
+      expect(find.byTooltip('Enviar invitación a vencida@ninaspro.cl'), findsNothing);
+
+      await tester.tap(find.byTooltip('Enviar invitación a carga@ninaspro.cl'));
+      await tester.pumpAndSettle();
+      expect(repo.reenviadas, ['1']);
+      expect(find.textContaining('✅ Enviamos una invitación a carga@ninaspro.cl.'), findsOneWidget);
+    });
+
+    testWidgets('el formulario avisa que al staff se le crea su ficha en Voluntariado', (tester) async {
+      tester.view.physicalSize = const Size(1200, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(_app(Scaffold(
+        body: AccesosView(repository: FakeAccesosRepository(lista: const []), sesion: SesionesDemo.directiva),
+      )));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Autorizar correo'));
+      await tester.pumpAndSettle();
+      expect(find.text('Se crea su ficha en Voluntariado con estos datos.'), findsOneWidget);
+    });
+
     testWidgets('sin alumnas pendientes lo explica en el formulario', (tester) async {
       tester.view.physicalSize = const Size(1200, 1600);
       tester.view.devicePixelRatio = 1;

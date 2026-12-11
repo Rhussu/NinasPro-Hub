@@ -140,7 +140,7 @@ void main() {
       expect(find.text('0 por resolver'), findsOneWidget);
       await tester.tap(find.text('Confirmar carga (4)'));
       await tester.pumpAndSettle();
-      expect(find.text('✅ 4 alumnas inscritas.'), findsOneWidget);
+      expect(find.textContaining('✅ 4 alumnas inscritas. Las que tienen correo quedaron autorizadas'), findsOneWidget);
       expect(find.text('Josefa Pérez'), findsOneWidget);
       expect(find.text('Beatriz Pérez'), findsOneWidget);
       expect(find.text('Bea Pérez'), findsNothing);
@@ -155,7 +155,7 @@ void main() {
 
       await tester.tap(find.text('Confirmar: 1 inscripción · 1 pendientes'));
       await tester.pumpAndSettle();
-      expect(find.text('✅ 1 alumna inscrita · 1 filas quedaron en Conflictos de importación.'), findsOneWidget);
+      expect(find.textContaining('✅ 1 alumna inscrita · 1 filas quedaron en Conflictos de importación. Las que'), findsOneWidget);
       expect(repo.pendientes.single.archivo, 'nómina.csv');
 
       await tester.tap(find.text('Conflictos de importación (1)'));
