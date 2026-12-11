@@ -36,9 +36,22 @@ dependencies:
   cupertino_icons: ^1.0.8
   http: ^1.6.0
   supabase_flutter: ^2.18.2
+  url_launcher: ^6.3.2
+  web: ^1.1.1
+  qr_flutter: ^4.1.0
+  file_picker: ^13.3.3
+  excel: ^4.0.6
+  sembast: ^3.10.1
+  sembast_web: ^2.4.7
+  connectivity_plus: ^7.3.2
+  image: ^4.3.0
 
 dev_dependencies:
   flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+  flutter_driver:
     sdk: flutter
 
   # The "flutter_lints" package below contains a set of recommended lints to

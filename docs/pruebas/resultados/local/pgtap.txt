@@ -1,0 +1,27 @@
+WARN: auth.email.enable_signup is deprecated and will be removed in v4, use auth.email.enabled instead.
+WARN: auth.sms.enable_signup is deprecated and will be removed in v4, use auth.sms.enabled instead.
+Target: local stack (127.0.0.1:54322)
+/Users/Usuario/Desktop/NinasPro-Hub/supabase/tests/database/01_schema_and_constraints.test.sql ........ ok
+/Users/Usuario/Desktop/NinasPro-Hub/supabase/tests/database/02_relational_integrity.test.sql .......... ok
+/Users/Usuario/Desktop/NinasPro-Hub/supabase/tests/database/03_rol_tarea_tutor.test.sql ............... ok
+/Users/Usuario/Desktop/NinasPro-Hub/supabase/tests/database/04_auth_rls.test.sql ...................... ok
+/Users/Usuario/Desktop/NinasPro-Hub/supabase/tests/database/05_sesion_recuperacion.test.sql ........... ok
+/Users/Usuario/Desktop/NinasPro-Hub/supabase/tests/database/06_accesos_mfa_auditoria.test.sql ......... ok
+/Users/Usuario/Desktop/NinasPro-Hub/supabase/tests/database/07_catalogo_calendario.test.sql ........... ok
+/Users/Usuario/Desktop/NinasPro-Hub/supabase/tests/database/08_catalogo_nombres_eliminacion.test.sql .. ok
+/Users/Usuario/Desktop/NinasPro-Hub/supabase/tests/database/09_alumnas_autorizaciones.test.sql ........ ok
+/Users/Usuario/Desktop/NinasPro-Hub/supabase/tests/database/10_conflictos_importacion.test.sql ........ ok
+/Users/Usuario/Desktop/NinasPro-Hub/supabase/tests/database/11_reglas_clase.test.sql .................. ok
+/Users/Usuario/Desktop/NinasPro-Hub/supabase/tests/database/12_auditoria.test.sql ..................... ok
+/Users/Usuario/Desktop/NinasPro-Hub/supabase/tests/database/13_podio_segun_presentes.test.sql ......... ok
+/Users/Usuario/Desktop/NinasPro-Hub/supabase/tests/database/14_justificativos_evidencias.test.sql ..... ok
+/Users/Usuario/Desktop/NinasPro-Hub/supabase/tests/database/15_voluntariado_roles.test.sql ............ ok
+/Users/Usuario/Desktop/NinasPro-Hub/supabase/tests/database/16_reportes_portal_alertas.test.sql ....... ok
+/Users/Usuario/Desktop/NinasPro-Hub/supabase/tests/database/17_justificada_cuenta_ausente.test.sql .... ok
+/Users/Usuario/Desktop/NinasPro-Hub/supabase/tests/database/18_accesos_por_rol.test.sql ............... ok
+/Users/Usuario/Desktop/NinasPro-Hub/supabase/tests/database/19_planificacion_editor.test.sql .......... ok
+/Users/Usuario/Desktop/NinasPro-Hub/supabase/tests/database/20_dashboard_curso.test.sql ............... ok
+/Users/Usuario/Desktop/NinasPro-Hub/supabase/tests/database/21_encuestas_mensuales.test.sql ........... ok
+All tests successful.
+Files=21, Tests=615,  9 wallclock secs ( 0.24 usr  0.08 sys +  0.23 cusr  0.35 csys =  0.90 CPU)
+Result: PASS

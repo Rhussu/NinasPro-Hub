@@ -1,0 +1,101 @@
+{
+  "herramienta": "gh run list (GitHub Actions)",
+  "rama": "premain",
+  "workflow": "cd-frontend.yml",
+  "fecha": "2026-11-17T01:31:44.342Z",
+  "despliegue": {
+    "sha": "d922284",
+    "mensaje": "fix(medicion): dar permiso de escritura a los contenedores de k6 sobre la carpeta de resultados y repetir la medición",
+    "inicio": "2026-11-17T01:20:59.000Z",
+    "publicado": "2026-11-17T01:26:57.000Z",
+    "minutos": 5.97,
+    "ejecuciones": 1,
+    "fallidas": 0
+  },
+  "rollback": {
+    "sha": "78647a0",
+    "mensaje": "Revert \"test(p3): commit de prueba para medir el tiempo de despliegue (TC-42, intento 2)\"",
+    "inicio": "2026-11-17T01:05:38.000Z",
+    "publicado": "2026-11-17T01:08:30.000Z",
+    "minutos": 2.87,
+    "ejecuciones": 1,
+    "fallidas": 0
+  },
+  "cumple_despliegue": true,
+  "cumple_rollback": true,
+  "cumple": true,
+  "historial": [
+    {
+      "sha": "d922284",
+      "mensaje": "fix(medicion): dar permiso de escritura a los contenedores de k6 sobre la carpeta de resultados y repetir la medición",
+      "inicio": "2026-11-17T01:20:59.000Z",
+      "publicado": "2026-11-17T01:26:57.000Z",
+      "minutos": 5.97,
+      "ejecuciones": 1,
+      "fallidas": 0
+    },
+    {
+      "sha": "4163895",
+      "mensaje": "test(rnf): medición en la beta del 2026-11-17",
+      "inicio": "2026-11-17T01:20:23.000Z",
+      "publicado": "2026-11-17T01:23:58.000Z",
+      "minutos": 3.58,
+      "ejecuciones": 1,
+      "fallidas": 0
+    },
+    {
+      "sha": "52a5c15",
+      "mensaje": "test(rnf): registrar los dos intentos de P-3 y pedir la primera medición de los RNF en la beta",
+      "inicio": "2026-11-17T01:09:25.000Z",
+      "publicado": "2026-11-17T01:13:09.000Z",
+      "minutos": 3.73,
+      "ejecuciones": 1,
+      "fallidas": 0
+    },
+    {
+      "sha": "78647a0",
+      "mensaje": "Revert \"test(p3): commit de prueba para medir el tiempo de despliegue (TC-42, intento 2)\"",
+      "inicio": "2026-11-17T01:05:38.000Z",
+      "publicado": "2026-11-17T01:08:30.000Z",
+      "minutos": 2.87,
+      "ejecuciones": 1,
+      "fallidas": 0
+    },
+    {
+      "sha": "7860759",
+      "mensaje": "test(p3): commit de prueba para medir el tiempo de despliegue (TC-42, intento 2)",
+      "inicio": "2026-11-17T01:01:38.000Z",
+      "publicado": "2026-11-17T01:05:16.000Z",
+      "minutos": 3.63,
+      "ejecuciones": 1,
+      "fallidas": 0
+    },
+    {
+      "sha": "07d1f18",
+      "mensaje": "fix(cd): reintentar el despliegue a Pages en la misma ejecución y medir P-3 desde el push hasta la primera publicación",
+      "inicio": "2026-11-17T00:58:03.000Z",
+      "publicado": "2026-11-17T01:01:20.000Z",
+      "minutos": 3.28,
+      "ejecuciones": 1,
+      "fallidas": 0
+    },
+    {
+      "sha": "f63128c",
+      "mensaje": "Revert \"test(p3): commit de prueba para medir el tiempo de despliegue (TC-42)\"",
+      "inicio": "2026-11-17T00:45:35.000Z",
+      "publicado": "2026-11-17T00:56:34.000Z",
+      "minutos": 10.98,
+      "ejecuciones": 2,
+      "fallidas": 1
+    },
+    {
+      "sha": "fe0f18c",
+      "mensaje": "test(p3): commit de prueba para medir el tiempo de despliegue (TC-42)",
+      "inicio": "2026-11-17T00:40:45.000Z",
+      "publicado": "2026-11-17T00:44:18.000Z",
+      "minutos": 3.55,
+      "ejecuciones": 1,
+      "fallidas": 0
+    }
+  ]
+}
