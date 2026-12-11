@@ -3,13 +3,32 @@ name: CI - Supabase Database
 on:
   pull_request:
     branches: [ main, premain ]
-    paths:
-      - 'supabase/**'
-      - '.github/workflows/ci-database.yml'
 
 jobs:
+  # Los checks de este workflow son obligatorios en main: si el trigger filtrara
+  # por rutas, un PR que no toca estas carpetas nunca los reportaría y quedaría
+  # bloqueado esperándolos. Por eso el workflow corre siempre y este job decide;
+  # si no hay cambios, el job de pruebas queda «skipped», que cuenta como aprobado.
+  cambios:
+    name: Detectar cambios
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      relevantes: ${{ steps.filtro.outputs.relevantes }}
+    steps:
+      - uses: dorny/paths-filter@v3
+        id: filtro
+        with:
+          filters: |
+            relevantes:
+              - 'supabase/**'
+              - '.github/workflows/ci-database.yml'
   test-database:
     name: Supabase Migrations & pgTAP Tests
+    needs: cambios
+    if: needs.cambios.outputs.relevantes == 'true'
     runs-on: ubuntu-latest
 
     steps:
