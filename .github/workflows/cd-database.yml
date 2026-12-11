@@ -110,5 +110,5 @@ jobs:
         run: |
           if [ -d "supabase/functions" ] && [ "$(ls -A supabase/functions 2>/dev/null)" ]; then
             echo "Desplegando Edge Functions..."
-            supabase functions deploy --project-ref "$SUPABASE_PROJECT_ID"
+            supabase functions deploy --project-ref "$SUPABASE_PROJECT_ID" --yes
           fi
