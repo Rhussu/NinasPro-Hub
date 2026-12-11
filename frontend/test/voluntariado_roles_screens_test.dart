@@ -256,7 +256,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(voluntariado.lista.where((f) => f.correo == 'camila.rojas@ninaspro.cl'), hasLength(1));
       expect(
-        find.text('✅ Ficha creada y correo autorizado. Falta registrar su declaración de adhesión.'),
+        find.textContaining('✅ Ficha creada y correo autorizado. Falta registrar su declaración de adhesión. Para avisarle'),
         findsOneWidget,
       );
       expect(find.text('Camila Rojas Pérez'), findsOneWidget);

@@ -32,8 +32,6 @@ import 'encuestas_resultados_view.dart';
 import 'evidencias_pendientes_view.dart';
 import 'gestion_tutoras_views.dart';
 import 'justificativos_gestion.dart';
-import '../../repositories/accesos_repository.dart';
-import '../accesos/accesos_view.dart';
 
 /// Pantalla móvil para el Equipo de Gestión de Sede en NiñasPro Hub.
 ///
@@ -72,9 +70,6 @@ class GestionMobileScreen extends StatefulWidget {
   /// Voluntariado de la sede (US-32, RF-1)
   final VoluntariadoRepository? voluntariado;
 
-  /// Autorización de correos de alumnas de la sede (RF-2)
-  final AccesosRepository? accesosRepository;
-
   /// Editor de la planificación de las clases de la sede (RF-13)
   final PlanificacionRepository? planificacion;
 
@@ -97,7 +92,6 @@ class GestionMobileScreen extends StatefulWidget {
     this.alertas,
     this.catalogo,
     this.voluntariado,
-    this.accesosRepository,
     this.planificacion,
     this.encuestas,
     this.reportes,
@@ -511,17 +505,6 @@ class _GestionMobileScreenState extends State<GestionMobileScreen> {
             subtitulo: alertas == 1 ? '1 por contactar' : '$alertas por contactar',
             abrir: widget.alertas == null ? null : _abrirAlertas,
             pendientes: alertas,
-          ),
-          AccesoRol(
-            icono: Icons.vpn_key_rounded,
-            titulo: 'Accesos de alumnas',
-            subtitulo: 'Autoriza correos de alumnas de tu sede para crear su cuenta',
-            abrir: widget.accesosRepository == null
-                ? null
-                : () => _abrirPantallaClase(
-                    'Accesos de alumnas',
-                    AccesosView(repository: widget.accesosRepository!, sesion: widget.sesion),
-                  ),
           ),
         ],
       ),

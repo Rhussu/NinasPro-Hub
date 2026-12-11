@@ -79,7 +79,7 @@ class FakeAccesosRepository implements AccesosRepository {
   }
 
   @override
-  Future<ResultadoAcceso> reenviarInvitacion(String id) async {
+  Future<ResultadoAcceso> enviarInvitacion(String id) async {
     reenviadas.add(id);
     final error = errorReenviar;
     return error == null ? const ResultadoAcceso.ok() : ResultadoAcceso.error(error);

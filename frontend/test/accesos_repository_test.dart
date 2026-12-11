@@ -145,23 +145,23 @@ void main() {
     expect(r.autorizacion?.estado(DateTime(2026, 11, 15)), EstadoAutorizacion.pendiente);
   });
 
-  test('reenviar la invitación llama a la función y muestra su motivo si no se puede', () async {
+  test('enviar o reenviar la invitación llama a la función y muestra su motivo si no se puede', () async {
     var respuesta = http.Response(jsonEncode({'autorizacion_id': 'aut-2', 'invitacion_enviada': true}), 200, headers: json);
     final repo = crear((_) => respuesta);
 
-    expect((await repo.reenviarInvitacion('aut-2')).ok, isTrue);
+    expect((await repo.enviarInvitacion('aut-2')).ok, isTrue);
     final cuerpo = jsonDecode(pedidos.single.body) as Map<String, dynamic>;
-    expect(cuerpo, {'accion': 'reenviar', 'redirect_to': 'http://localhost:3000/', 'autorizacion_id': 'aut-2'});
+    expect(cuerpo, {'accion': 'enviar', 'redirect_to': 'http://localhost:3000/', 'autorizacion_id': 'aut-2'});
 
     respuesta = http.Response(
       jsonEncode({'code': 'P0001', 'message': 'Ya abrió la invitación. Para crear su contraseña puede usar "¿Olvidaste tu contraseña?" con su correo.'}),
       400,
       headers: json,
     );
-    expect((await repo.reenviarInvitacion('aut-2')).error, startsWith('Ya abrió la invitación'));
+    expect((await repo.enviarInvitacion('aut-2')).error, startsWith('Ya abrió la invitación'));
 
     respuesta = http.Response(jsonEncode({'code': '500', 'message': 'x'}), 502, headers: json);
-    expect((await repo.reenviarInvitacion('aut-2')).error, contains('No pudimos completar la operación'));
+    expect((await repo.enviarInvitacion('aut-2')).error, contains('No pudimos completar la operación'));
   });
 
   test('el 403 y las validaciones de la base llegan como mensaje; otros errores, como uno genérico', () async {

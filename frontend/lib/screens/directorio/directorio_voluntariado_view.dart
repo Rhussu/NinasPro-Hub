@@ -115,7 +115,7 @@ class _DirectorioVoluntariadoViewState extends State<DirectorioVoluntariadoView>
       context,
       '✅ ${revision.creadas} fichas nuevas y ${revision.actualizadas} actualizadas'
       '${revision.rechazadas > 0 ? ' · ${revision.rechazadas} filas rechazadas' : ''}. '
-      'Falta registrar la adhesión de las nuevas.',
+      'Falta registrar la adhesión de las nuevas. Para avisarles, envíales la invitación desde Ajustes → Accesos.',
     );
     _cargarDatos();
   }
@@ -127,7 +127,11 @@ class _DirectorioVoluntariadoViewState extends State<DirectorioVoluntariadoView>
     }
     final ok = await mostrarAltaVoluntaria(context, repository: widget.repository, sedes: _sedes);
     if (ok != true || !mounted) return;
-    mostrarAviso(context, '✅ Ficha creada y correo autorizado. Falta registrar su declaración de adhesión.');
+    mostrarAviso(
+      context,
+      '✅ Ficha creada y correo autorizado. Falta registrar su declaración de adhesión. '
+      'Para avisarle, envíale la invitación desde Ajustes → Accesos.',
+    );
     _cargarDatos();
   }
 
